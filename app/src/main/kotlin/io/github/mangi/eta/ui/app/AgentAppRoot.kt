@@ -1257,7 +1257,7 @@ fun AgentAppRoot(
                         )
                         Toast.makeText(
                             context.applicationContext,
-                            context.getString(R.string.crash_copied_toast),
+                            resources.getString(R.string.crash_copied_toast),
                             Toast.LENGTH_SHORT,
                         ).show()
                         CrashReportStore.markUnreadCrashHandled(context)
@@ -1274,12 +1274,12 @@ fun AgentAppRoot(
                         if (shareIntent != null) {
                             runCatching {
                                 context.startActivity(
-                                    Intent.createChooser(shareIntent, context.getString(R.string.crash_action_share)),
+                                    Intent.createChooser(shareIntent, resources.getString(R.string.crash_action_share)),
                                 )
                             }.onFailure {
                                 Toast.makeText(
                                     context.applicationContext,
-                                    context.getString(R.string.crash_share_failed),
+                                    resources.getString(R.string.crash_share_failed),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
@@ -1342,7 +1342,7 @@ private fun openAppDetailsSettings(context: android.content.Context) {
         AndroidAgentLogger.warn("Open app details failed: type=${throwable.safeLogType()}")
         Toast.makeText(
             context.applicationContext,
-            context.getString(R.string.permission_open_settings_failed),
+            context.resources.getString(R.string.permission_open_settings_failed),
             Toast.LENGTH_SHORT,
         ).show()
     }
