@@ -347,8 +347,11 @@ internal class AgentRuntimeOverlayHost(
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
         // 夹在屏幕内，避免拖动（尤其侧边栏上下拖）把窗口移出可视区。
-        lp.x = (lp.x + dx.toInt()).coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
-        lp.y = (lp.y + dy.toInt()).coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
+        val nextX = (lp.x + dx.toInt()).coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
+        val nextY = (lp.y + dy.toInt()).coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
+        if (nextX == lp.x && nextY == lp.y) return
+        lp.x = nextX
+        lp.y = nextY
         runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
             AndroidAgentLogger.warnThrottled("runtime_virtual_display_drag_failed") {
                 "Agent runtime virtual display drag failed: type=${throwable.safeLogType()}"
@@ -689,8 +692,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_MIN_HEIGHT_DP = 180
         const val VIRTUAL_DISPLAY_CHROME_DP = 90
         /** 收起为侧边栏时的窄条比例（宽≈默认宽的 1/4，高约占屏高 1/3）。 */
-        const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.155f
-        const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.34f
+        const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.07f
+        const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.28f
 
         /** 注入点击只是一个点，目标控件常贴着岛边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8

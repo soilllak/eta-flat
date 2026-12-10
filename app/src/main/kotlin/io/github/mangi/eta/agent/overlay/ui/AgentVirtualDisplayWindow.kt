@@ -326,8 +326,6 @@ private fun CollapsedSidebarBar(
     onDragVertical: (Float) -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
-    // 上下拖动改变位置；几乎未位移则视为点击展开。
-    var moved by remember { mutableStateOf(0f) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -340,7 +338,8 @@ private fun CollapsedSidebarBar(
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    moved = 0f
+                    // 局部变量而非 compose state：拖动中不触发重组，避免闪烁。
+                    var moved = 0f
                     var lastY = down.position.y
                     do {
                         val event = awaitPointerEvent()
