@@ -34,7 +34,7 @@ class AgentRuntimeScreenOnTest {
             val service = serviceController.get()
             val session = service.registerRun("active-run").session
             val capsule = ComposeView(service)
-            service.overlayHost.capsuleView = capsule
+            service.overlayHost.islandView = capsule
 
             service.invoke("updateKeepScreenOn")
             assertTrue(AgentRuntimeService.keepScreenOn.value)
