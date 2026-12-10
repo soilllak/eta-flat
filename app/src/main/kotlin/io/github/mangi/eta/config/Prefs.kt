@@ -51,6 +51,9 @@ internal object Prefs {
         const val AGENT_KEEP_SCREEN_ON_ENABLED = "agent_keep_screen_on_enabled"
         const val AGENT_RUNTIME_CONFIG_JSON = "agent_runtime_config_json"
         const val AGENT_DISABLED_TOOLS_JSON = "agent_disabled_tools_json"
+        /** 虚拟屏悬浮小窗上次的宽/高（像素），用于下次打开时还原。 */
+        const val AGENT_VIRTUAL_DISPLAY_WINDOW_WIDTH = "agent_virtual_display_window_width"
+        const val AGENT_VIRTUAL_DISPLAY_WINDOW_HEIGHT = "agent_virtual_display_window_height"
 
         /** 全部布尔开关及其默认值。 */
         val BOOLEAN_DEFAULTS: Map<String, Boolean> = mapOf(

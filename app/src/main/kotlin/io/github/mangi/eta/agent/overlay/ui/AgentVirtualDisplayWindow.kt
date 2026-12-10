@@ -76,6 +76,7 @@ internal fun AgentVirtualDisplayWindow(
     onResumeAuto: () -> Unit,
     onFullscreen: () -> Unit,
     onCollapse: () -> Unit,
+    onClose: () -> Unit,
     onExpand: () -> Unit,
     collapsed: Boolean,
     onDrag: (Float, Float) -> Unit,
@@ -101,6 +102,7 @@ internal fun AgentVirtualDisplayWindow(
             accent = accent,
             surfaceStyle = surfaceStyle,
             onExpand = onExpand,
+            onDragVertical = { dy -> onDrag(0f, dy) },
         )
     } else {
     Column(
@@ -125,15 +127,27 @@ internal fun AgentVirtualDisplayWindow(
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 左侧拖动把手
+            // 左侧横线：按下收起为侧边栏条（不再只是拖动把手）。
             Box(
                 modifier = Modifier
-                    .width(16.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent.copy(alpha = 0.45f)),
-            )
-            Spacer(Modifier.width(8.dp))
+                    .size(width = 26.dp, height = 26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onCollapse,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(16.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accent.copy(alpha = 0.6f)),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
             val title = if (snapshot.appName.isNotBlank()) {
                 snapshot.appName
             } else {
@@ -154,12 +168,12 @@ internal fun AgentVirtualDisplayWindow(
                 tint = MiuixTheme.colorScheme.onSurface,
                 onClick = onFullscreen,
             )
-            // 「×」改为收起为侧边栏条，而不是销毁窗口；再次点侧边栏条即可展开。
+            // 「×」为真正关闭（销毁小窗）；收起为侧边栏请按左侧横线。
             WindowIconButton(
                 icon = Icons.Rounded.Close,
-                label = stringResource(R.string.overlay_virtual_collapse),
-                tint = MiuixTheme.colorScheme.onSurface,
-                onClick = onCollapse,
+                label = stringResource(R.string.overlay_virtual_close),
+                tint = MiuixTheme.colorScheme.error,
+                onClick = onClose,
             )
         }
 
@@ -309,52 +323,59 @@ private fun CollapsedSidebarBar(
     accent: Color,
     surfaceStyle: AgentOverlaySurfaceStyle,
     onExpand: () -> Unit,
+    onDragVertical: (Float) -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    // 上下拖动改变位置；几乎未位移则视为点击展开。
+    var moved by remember { mutableStateOf(0f) }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(4.dp)
+            .padding(3.dp)
             .clip(shape)
             .background(surfaceStyle.stageFrameFill)
             .border(0.75.dp, accent.copy(alpha = 0.4f), shape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onExpand,
-            ),
+            .pointerInput(Unit) {
+                val touchSlop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    moved = 0f
+                    var lastY = down.position.y
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val dy = change.position.y - lastY
+                        lastY = change.position.y
+                        moved += kotlin.math.abs(dy)
+                        if (moved > touchSlop) onDragVertical(dy)
+                        change.consume()
+                    } while (event.changes.any { it.pressed })
+                    if (moved <= touchSlop) onExpand()
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
+        // 窄条空间有限：只保留顶部状态点与一个提示箭头，避免文字被挤压。
         Column(
-            modifier = Modifier.fillMaxSize().padding(vertical = 8.dp, horizontal = 4.dp),
+            modifier = Modifier.fillMaxSize().padding(vertical = 10.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // 顶部强调色小点，暗示有后台画面在跑。
             Box(
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
                     .background(accent),
             )
-            Spacer(Modifier.height(8.dp))
-            // 竖向排列的应用名首字，作为极简标识。
-            val label = snapshot.appName.take(1).ifBlank { "画" }
-            Text(
-                text = label,
-                color = MiuixTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(8.dp))
-            // 底部一个向上的小箭头提示“点击展开”。
-            Canvas(modifier = Modifier.size(14.dp)) {
+            Spacer(Modifier.weight(1f))
+            Canvas(modifier = Modifier.size(12.dp)) {
                 val w = size.width
                 val h = size.height
                 val stroke = 1.6.dp.toPx()
                 val path = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.2f, h * 0.62f)
-                    lineTo(w * 0.5f, h * 0.32f)
-                    lineTo(w * 0.8f, h * 0.62f)
+                    moveTo(w * 0.15f, h * 0.6f)
+                    lineTo(w * 0.5f, h * 0.3f)
+                    lineTo(w * 0.85f, h * 0.6f)
                 }
                 drawPath(path, color = accent.copy(alpha = 0.8f), style = Stroke(stroke, cap = StrokeCap.Round))
             }
