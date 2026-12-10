@@ -115,6 +115,13 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         overlayHost.attach()
+        // 通知（HyperOS 超级岛）上的「暂停/继续」动作直接投递到运行中的会话。
+        AgentExecutionService.pauseHandler = {
+            mainHandler.post { requestPause(displayedRun?.runId) }
+        }
+        AgentExecutionService.resumeHandler = {
+            mainHandler.post { requestResume() }
+        }
         Prefs.localAgentPreferences()?.let { prefs ->
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
                 if (key == Prefs.Keys.AGENT_KEEP_SCREEN_ON_ENABLED) {
@@ -172,6 +179,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         }
         displayedRun = null
         serviceScope.cancel()
+        AgentExecutionService.pauseHandler = null
+        AgentExecutionService.resumeHandler = null
         AgentExecutionService.updateRunStatus(this, null, activeRunCount = 0)
         resultIo.shutdownNow()
         mainHandler.removeCallbacksAndMessages(null)
@@ -1084,9 +1093,9 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         val archive = handoff
             ?.takeIf { it.source != AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE }
             ?.let { item -> AgentExternalArchivePayload.from(item.payload)?.conversationKey?.let { item.source to it } }
-        val guiOverlayActive = overlayHost.isCapsuleVisible ||
-            (owner != null && !owner.session.isTerminal) ||
-            overlayHost.virtualDisplayActive
+        // 顶部视觉位由系统通知承担（HyperOS 超级岛 / Android 16 Live Update），
+        // 不再因为自绘浮窗而压制实时通知；仅静默定时任务不提升为常驻岛。
+        val suppressLiveUpdateNow = allActiveRunsSilent
         AgentExecutionService.updateRunStatus(
             this,
             if (allActiveRunsSilent) null else status,
@@ -1095,7 +1104,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             archivedSource = archive?.first.orEmpty(),
             archivedKey = archive?.second.orEmpty(),
             startedAtEpochMs = targetRun?.startedAtEpochMs ?: 0L,
-            suppressLiveUpdate = guiOverlayActive || allActiveRunsSilent,
+            suppressLiveUpdate = suppressLiveUpdateNow,
         )
     }
 

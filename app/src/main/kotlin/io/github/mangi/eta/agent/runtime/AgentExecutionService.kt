@@ -63,10 +63,11 @@ internal class AgentExecutionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         ensureForeground(force = true)
-        if (intent?.action == ACTION_STOP) {
-            stopTasks()
-        } else {
-            refreshNotification()
+        when (intent?.action) {
+            ACTION_STOP -> stopTasks()
+            ACTION_PAUSE -> pauseHandler?.invoke()
+            ACTION_RESUME -> resumeHandler?.invoke()
+            else -> refreshNotification()
         }
         return START_NOT_STICKY
     }
@@ -134,6 +135,13 @@ internal class AgentExecutionService : Service() {
             this, 1, Intent(this, AgentExecutionService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val paused = status == AgentOverlayStatus.Paused
+        val toggle = PendingIntent.getService(
+            this, 2,
+            Intent(this, AgentExecutionService::class.java)
+                .setAction(if (paused) ACTION_RESUME else ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         val taskCount = if (activeRunCount > 0) activeRunCount else leases.count()
         val headline = executionHeadline(this, status, taskCount)
         val builder = Notification.Builder(this, CHANNEL)
@@ -146,6 +154,14 @@ internal class AgentExecutionService : Service() {
 
         if (status != null) {
             builder
+                // 「暂停/继续」一键切换 + 「查看」打开会话；超级岛展开时即显示这两枚动作。
+                .addAction(
+                    Notification.Action.Builder(
+                        null,
+                        getString(if (paused) R.string.overlay_resume else R.string.overlay_pause),
+                        toggle,
+                    ).build(),
+                )
                 .addAction(Notification.Action.Builder(null, getString(R.string.execution_action_open), open).build())
                 .addAction(Notification.Action.Builder(null, getString(R.string.execution_action_stop), stop).build())
         } else {
@@ -154,12 +170,13 @@ internal class AgentExecutionService : Service() {
                 .addAction(Notification.Action.Builder(null, getString(R.string.execution_stop), stop).build())
         }
 
-        // 只有 Agent run 在跑、且当前未由 GUI 悬浮窗接管顶部视觉位时才申请提升为 Live Update；
-        // GUI 运行或虚拟屏微缩镜显示期间退回普通前台通知，避免顶部同时出现两个胶囊冲突。
-        if (status != null && !suppressLiveUpdate && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        // 顶部视觉位完全交给系统通知（HyperOS 超级岛 / Android 16 Live Update）：
+        // 不再因自绘浮窗而退回普通通知，让系统岛成为唯一的运行态指示。
+        if (status != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            val chip = status.shortText()
             builder
                 .setStyle(Notification.BigTextStyle().bigText(""))
-                .setShortCriticalText(status.shortText())
+                .setShortCriticalText(chip)
             if (startedAtSnapshot > 0L) {
                 builder
                     .setWhen(startedAtSnapshot)
@@ -168,6 +185,14 @@ internal class AgentExecutionService : Service() {
             }
             // 请求方法从 API 36.1 才公开；标准 extra 也可供支持该协议的 API 36 系统读取。
             builder.extras.putBoolean("android.requestPromotedOngoing", true)
+            // HyperOS 超级岛读取 miui.focus.* 参数来渲染岛上的标题与摘要。
+            val focus = android.os.Bundle().apply {
+                putString("miui.focus.title", headline)
+                putString("miui.focus.content", chip)
+                putString("miui.focus.ticker", chip)
+                putBoolean("miui.focus.island", true)
+            }
+            builder.extras.putBundle("miui.focus.param", focus)
         } else if (status != null) {
             builder.setContentText(resources.getQuantityString(R.plurals.execution_summary, taskCount, taskCount))
         }
@@ -187,6 +212,12 @@ internal class AgentExecutionService : Service() {
         private const val CHANNEL = "eta_execution"
         private const val NOTIFICATION_ID = 1107
         private const val ACTION_STOP = "io.github.mangi.eta.action.STOP_USER_EXECUTION"
+        private const val ACTION_PAUSE = "io.github.mangi.eta.action.PAUSE_USER_EXECUTION"
+        private const val ACTION_RESUME = "io.github.mangi.eta.action.RESUME_USER_EXECUTION"
+
+        /** 通知「暂停/继续」动作的接收端，由 AgentRuntimeService 在运行时注册。 */
+        @Volatile internal var pauseHandler: (() -> Unit)? = null
+        @Volatile internal var resumeHandler: (() -> Unit)? = null
         private const val BRAND_COLOR = 0xFF4285F4.toInt()
         private val leases = ExecutionLeaseRegistry()
         private val ownerSequence = AtomicLong()
