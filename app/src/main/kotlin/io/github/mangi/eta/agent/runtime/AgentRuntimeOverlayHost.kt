@@ -93,6 +93,10 @@ internal class AgentRuntimeOverlayHost(
         ?.getInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_HEIGHT, 0) ?: 0
     /** 收起态：窗口缩成右侧窄条，点它展开。 */
     private val virtualDisplayCollapsed = mutableStateOf(false)
+    /** 用户按下「×」主动关闭：抑制当前会话的自动弹出，直到虚拟屏出现新会话（displayId 变化或重新激活）。 */
+    private var virtualDisplayDismissed = false
+    /** 上一次看到的虚拟屏 displayId，用于识别新会话。 */
+    private var virtualDisplayLastDisplayId = Int.MIN_VALUE
     /** 展开态的位置，收起/展开时用于还原。 */
     private var virtualDisplayExpandedX = 0
     private var virtualDisplayExpandedY = 0
@@ -149,16 +153,22 @@ internal class AgentRuntimeOverlayHost(
 
     fun updateVirtualDisplay(snapshot: VirtualDisplaySnapshot): Boolean {
         val wasActive = virtualDisplayState.value.active
+        val previousDisplayId = virtualDisplayLastDisplayId
         virtualDisplayState.value = snapshot
-        // 虚拟屏是本项目唯一的自绘浮窗：激活即自动弹出独立小窗（不再依赖顶部岛入口），
-        // 停止则收起小窗；再次激活重新弹出。
+        if (snapshot.active) virtualDisplayLastDisplayId = snapshot.displayId
+        // 新会话：虚拟屏从停止重新激活，或换了一个 displayId。此时解除用户「×」的抑制。
+        val newSession = snapshot.active &&
+            (!wasActive || (previousDisplayId != Int.MIN_VALUE && previousDisplayId != snapshot.displayId))
+        if (newSession) virtualDisplayDismissed = false
+
         if (!snapshot.active) {
             VirtualDisplayController.setStageExpanded(false)
             if (virtualDisplayWindowShown.value) {
                 virtualDisplayWindowShown.value = false
                 removeVirtualDisplayWindow()
             }
-        } else if (wasActive != snapshot.active) {
+        } else if (!virtualDisplayDismissed && virtualDisplayView == null) {
+            // 虚拟屏 active 但窗口缺失（首次出现 / 被清理后 / 新会话），且非用户主动关闭 → 补建。
             virtualDisplayWindowShown.value = true
             showVirtualDisplayWindow()
         } else if (virtualDisplayWindowShown.value) {
@@ -169,6 +179,7 @@ internal class AgentRuntimeOverlayHost(
 
     fun resetExpansion() {
         virtualDisplayWindowShown.value = false
+        virtualDisplayDismissed = false
         removeVirtualDisplayWindow()
     }
 
@@ -297,6 +308,8 @@ internal class AgentRuntimeOverlayHost(
                 onFullscreen = ::requestFullscreenVirtualDisplay,
                 onCollapse = ::collapseVirtualDisplayWindow,
                 onClose = {
+                    // 用户主动关闭：抑制当前会话自动重弹，直到虚拟屏出现新会话。
+                    virtualDisplayDismissed = true
                     virtualDisplayWindowShown.value = false
                     removeVirtualDisplayWindow()
                 },
