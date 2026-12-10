@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
@@ -57,6 +58,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun SafeUriHandlerHost(content: @Composable () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var pendingUri by remember { mutableStateOf<String?>(null) }
     var retainedUri by remember { mutableStateOf<String?>(null) }
     if (pendingUri != null) retainedUri = pendingUri
@@ -70,7 +72,7 @@ internal fun SafeUriHandlerHost(content: @Composable () -> Unit) {
                 val safe = safeLinkUrl(uri) ?: run {
                     Toast.makeText(
                         context.applicationContext,
-                        context.getString(R.string.link_open_blocked),
+                        resources.getString(R.string.link_open_blocked),
                         Toast.LENGTH_SHORT,
                     ).show()
                     return
@@ -130,7 +132,7 @@ internal fun SafeUriHandlerHost(content: @Composable () -> Unit) {
                                         ?.setPrimaryClip(ClipData.newPlainText("Link", displayUri))
                                     Toast.makeText(
                                         context.applicationContext,
-                                        context.getString(R.string.link_copied_toast),
+                                        resources.getString(R.string.link_copied_toast),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
