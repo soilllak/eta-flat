@@ -76,6 +76,7 @@ internal fun AgentVirtualDisplayWindow(
     onFullscreen: () -> Unit,
     onClose: () -> Unit,
     onDrag: (Float, Float) -> Unit,
+    onResize: (Int) -> Unit,
     onTapCanvas: (Float, Float, Boolean) -> Unit,
     onSwipeCanvas: (Float, Float, Float, Float, Int) -> Unit,
 ) {
@@ -87,7 +88,9 @@ internal fun AgentVirtualDisplayWindow(
         surfaceStyle.stageFrameBorder
     }
     var dragging by remember { mutableStateOf(false) }
+    var resizing by remember { mutableStateOf(false) }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -224,6 +227,67 @@ internal fun AgentVirtualDisplayWindow(
                     if (snapshot.userControlling || isPaused) onResumeAuto() else onTakeOver()
                 },
             )
+        }
+    }
+
+        // ── 右下角缩放手柄 ───────────────────────────────────────────────
+        ResizeHandle(
+            resizing = resizing,
+            accent = accent,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(2.dp)
+                .pointerInput(Unit) {
+                    // 以拖动开始时的窗口宽度为基准，向右拖放大、向左拖缩小。
+                    var baseWidth = 0f
+                    var accum = 0f
+                    detectDragGestures(
+                        onDragStart = {
+                            resizing = true
+                            baseWidth = size.width.toFloat()
+                            accum = 0f
+                        },
+                        onDragEnd = { resizing = false },
+                        onDragCancel = { resizing = false },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            accum += dragAmount.x
+                            val target = (baseWidth + accum).toInt()
+                            if (target > 0) onResize(target)
+                        },
+                    )
+                },
+        )
+    }
+}
+
+/** 右下角缩放手柄：斜纹三角，触摸区比视觉更大。 */
+@Composable
+private fun ResizeHandle(
+    resizing: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(26.dp)
+            .clip(RoundedCornerShape(8.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val color = if (resizing) accent else accent.copy(alpha = 0.55f)
+        Canvas(modifier = Modifier.size(16.dp)) {
+            val stroke = 1.8.dp.toPx()
+            val step = size.minDimension / 4f
+            for (i in 1..3) {
+                val offset = i * step
+                drawLine(
+                    color = color,
+                    start = Offset(size.width - offset, size.height - stroke),
+                    end = Offset(size.width - stroke, size.height - offset),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                )
+            }
         }
     }
 }
