@@ -337,8 +337,8 @@ internal class AgentRuntimeOverlayHost(
         }
     }
 
-    /** 右下角缩放手柄拖动：按宽度增量变更窗口尺寸，高度按宽高比同步。 */
-    private fun resizeVirtualDisplayWindow(accumulatedWidthPx: Int) {
+    /** 右下角缩放手柄拖动：按水平增量调整窗口宽度，高度按宽高比同步。 */
+    private fun resizeVirtualDisplayWindow(dx: Float) {
         val wm = windowManager ?: return
         val view = virtualDisplayView ?: return
         val lp = virtualDisplayParams ?: return
@@ -346,7 +346,8 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        val width = accumulatedWidthPx.coerceIn(
+        // 用「当前窗口宽度 + 本次增量」得到目标宽度，并夹在合理区间内。
+        val width = (lp.width + dx.toInt()).coerceIn(
             (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt(),
             (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt(),
         )

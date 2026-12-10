@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -76,7 +77,7 @@ internal fun AgentVirtualDisplayWindow(
     onFullscreen: () -> Unit,
     onClose: () -> Unit,
     onDrag: (Float, Float) -> Unit,
-    onResize: (Int) -> Unit,
+    onResize: (Float) -> Unit,
     onTapCanvas: (Float, Float, Boolean) -> Unit,
     onSwipeCanvas: (Float, Float, Float, Float, Int) -> Unit,
 ) {
@@ -236,24 +237,17 @@ internal fun AgentVirtualDisplayWindow(
             accent = accent,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(2.dp)
+                .zIndex(1f)
                 .pointerInput(Unit) {
-                    // 以拖动开始时的窗口宽度为基准，向右拖放大、向左拖缩小。
-                    var baseWidth = 0f
-                    var accum = 0f
+                    // 只回传水平位移增量，由宿主用「当前窗口宽度 + 增量」计算目标宽度。
+                    // 不能用本作用域的 size.width：那是手柄自身尺寸，不是窗口宽度。
                     detectDragGestures(
-                        onDragStart = {
-                            resizing = true
-                            baseWidth = size.width.toFloat()
-                            accum = 0f
-                        },
+                        onDragStart = { resizing = true },
                         onDragEnd = { resizing = false },
                         onDragCancel = { resizing = false },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            accum += dragAmount.x
-                            val target = (baseWidth + accum).toInt()
-                            if (target > 0) onResize(target)
+                            onResize(dragAmount.x)
                         },
                     )
                 },
@@ -270,8 +264,8 @@ private fun ResizeHandle(
 ) {
     Box(
         modifier = modifier
-            .size(26.dp)
-            .clip(RoundedCornerShape(8.dp)),
+            .size(40.dp)
+            .clip(RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center,
     ) {
         val color = if (resizing) accent else accent.copy(alpha = 0.55f)
