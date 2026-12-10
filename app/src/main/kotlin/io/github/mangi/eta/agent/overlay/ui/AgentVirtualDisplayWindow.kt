@@ -97,8 +97,7 @@ internal fun AgentVirtualDisplayWindow(
     Box(modifier = Modifier.fillMaxSize()) {
     if (collapsed) {
         // ── 收起态：右侧竖长条，点任意处展开 ───────────────────────────
-        CollapsedSidebarBar(
-            snapshot = snapshot,
+        AgentVirtualDisplaySidebarBar(
             accent = accent,
             surfaceStyle = surfaceStyle,
             onExpand = onExpand,
@@ -318,18 +317,17 @@ private fun ResizeHandle(
  * 收起态侧边栏条：窄竖条，展示应用名与实时画面的极小取景，点击即展开。
  */
 @Composable
-private fun CollapsedSidebarBar(
-    snapshot: VirtualDisplaySnapshot,
+internal fun AgentVirtualDisplaySidebarBar(
     accent: Color,
     surfaceStyle: AgentOverlaySurfaceStyle,
     onExpand: () -> Unit,
     onDragVertical: (Float) -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(3.dp)
+            .padding(2.dp)
             .clip(shape)
             .background(surfaceStyle.stageFrameFill)
             .border(0.75.dp, accent.copy(alpha = 0.4f), shape)
@@ -357,17 +355,17 @@ private fun CollapsedSidebarBar(
     ) {
         // 窄条空间有限：只保留顶部状态点与一个提示箭头，避免文字被挤压。
         Column(
-            modifier = Modifier.fillMaxSize().padding(vertical = 10.dp, horizontal = 2.dp),
+            modifier = Modifier.fillMaxSize().padding(vertical = 7.dp, horizontal = 1.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(accent),
             )
             Spacer(Modifier.weight(1f))
-            Canvas(modifier = Modifier.size(12.dp)) {
+            Canvas(modifier = Modifier.size(10.dp)) {
                 val w = size.width
                 val h = size.height
                 val stroke = 1.6.dp.toPx()

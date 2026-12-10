@@ -30,7 +30,9 @@ import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
 import io.github.mangi.eta.agent.overlay.AgentOverlayState
 import io.github.mangi.eta.agent.overlay.ui.AgentOverlayGlow
 import io.github.mangi.eta.agent.overlay.ui.AgentResultCard
+import io.github.mangi.eta.agent.overlay.ui.AgentVirtualDisplaySidebarBar
 import io.github.mangi.eta.agent.overlay.ui.AgentVirtualDisplayWindow
+import io.github.mangi.eta.agent.overlay.ui.rememberAgentOverlaySurfaceStyle
 import io.github.mangi.eta.agent.overlay.ui.ScreenCornerRadii
 import io.github.mangi.eta.agent.overlay.ui.overlayPhaseAccent
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplayController
@@ -270,6 +272,16 @@ internal class AgentRuntimeOverlayHost(
         }
         val view = createOverlayComposeView {
             val accent = overlayPhaseAccent(state.value.phase)
+            if (virtualDisplayCollapsed.value) {
+                // 收起态：完全不读取 virtualDisplayState，避免订阅虚拟屏每帧画面更新
+                // （否则每帧重组重绘窄条边框 → 闪烁）。这里只画一个静态窄条。
+                AgentVirtualDisplaySidebarBar(
+                    accent = accent,
+                    surfaceStyle = rememberAgentOverlaySurfaceStyle(),
+                    onExpand = ::expandVirtualDisplayWindow,
+                    onDragVertical = { dy -> dragVirtualDisplayWindow(0f, dy) },
+                )
+            } else {
             AgentVirtualDisplayWindow(
                 snapshot = virtualDisplayState.value,
                 accent = accent,
@@ -299,6 +311,7 @@ internal class AgentRuntimeOverlayHost(
                     VirtualDisplayController.dispatchUserSwipeOnCanvas(sx, sy, ex, ey, durationMs)
                 },
             )
+            }
         }
         val lp = virtualDisplayLayoutParams()
         runCatching { wm.addView(view, lp) }.onFailure { throwable ->
@@ -692,8 +705,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_MIN_HEIGHT_DP = 180
         const val VIRTUAL_DISPLAY_CHROME_DP = 90
         /** 收起为侧边栏时的窄条比例（宽≈默认宽的 1/4，高约占屏高 1/3）。 */
-        const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.07f
-        const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.28f
+        const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.05f
+        const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.16f
 
         /** 注入点击只是一个点，目标控件常贴着岛边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8
