@@ -99,6 +99,7 @@ class AgentExecutionServiceTest {
             assertEquals(context.getString(R.string.execution_chip_running), notification.extras.getString("android.shortCriticalText"))
             assertEquals(
                 listOf(
+                    context.getString(R.string.overlay_pause),
                     context.getString(R.string.execution_action_open),
                     context.getString(R.string.execution_action_stop),
                 ),
@@ -108,7 +109,8 @@ class AgentExecutionServiceTest {
             assertEquals(MainActivity.ACTION_OPEN_CONVERSATION_ID, launchIntent.action)
             assertEquals("conv-42", launchIntent.getStringExtra(MainActivity.EXTRA_CONVERSATION_ID))
 
-            // GUI 悬浮胶囊接管顶部时，撤销 Live Update 提升，仅保留普通前台通知。
+            // 顶部视觉位完全交给系统通知：即使标记 suppress（旧的自绘浮窗接管场景）也仍保持进岛，
+            // 不再退回普通前台通知。
             AgentExecutionService.updateRunStatus(
                 context = context,
                 status = AgentOverlayStatus.RunningTool("tap_element"),
@@ -118,10 +120,10 @@ class AgentExecutionServiceTest {
                 suppressLiveUpdate = true,
             )
             shadowOf(Looper.getMainLooper()).idle()
-            val demoted = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
-            assertFalse(demoted.extras.getBoolean("android.requestPromotedOngoing"))
-            assertFalse(demoted.extras.containsKey("android.shortCriticalText"))
-            assertTrue(demoted.flags and Notification.FLAG_ONGOING_EVENT != 0)
+            val stillPromoted = context.getSystemService(NotificationManager::class.java).activeNotifications.single().notification
+            assertTrue(stillPromoted.extras.getBoolean("android.requestPromotedOngoing"))
+            assertTrue(stillPromoted.extras.containsKey("android.shortCriticalText"))
+            assertTrue(stillPromoted.flags and Notification.FLAG_ONGOING_EVENT != 0)
         } finally {
             AgentExecutionService.release(leaseId)
             shadowOf(Looper.getMainLooper()).idle()

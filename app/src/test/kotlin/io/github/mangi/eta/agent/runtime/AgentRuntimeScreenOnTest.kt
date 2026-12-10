@@ -134,7 +134,8 @@ class AgentRuntimeScreenOnTest {
             val guiControl = guiCoordinator.openRun(guiRun.runId, guiRun.session.controller)
             guiControl.withAction { }
             service.assertExecutionStatus(AgentOverlayStatus.GeneratingAnswer, 2)
-            assertTrue(executionSuppressed())
+            // 顶部运行态指示交给系统通知，GUI 接管也不再压制 Live Update，应恒为 false。
+            assertFalse(executionSuppressed())
             assertEquals(guiRun.runId, guiCoordinator.state.value.ownerRunId)
             assertTrue(AgentRuntimeService.keepScreenOn.value)
             assertTrue(wakeLock.isHeld)
