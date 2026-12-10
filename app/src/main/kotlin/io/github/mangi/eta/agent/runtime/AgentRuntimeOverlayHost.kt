@@ -83,8 +83,14 @@ internal class AgentRuntimeOverlayHost(
     /** 独立虚拟屏小窗是否处于展开可见状态（由超级岛「查看」控制）。 */
     private val virtualDisplayWindowShown = mutableStateOf(false)
     private val virtualDisplayWindowDragged = mutableStateOf(false)
-    /** 用户通过右下角手柄拖动后的窗口宽度（像素）；0 表示用默认比例尺寸。 */
+    /** 用户通过右下角手柄拖动后的窗口宽/高（像素）；0 表示用默认尺寸。宽高各自独立，不锁比例。 */
     private var virtualDisplayUserWidthPx = 0
+    private var virtualDisplayUserHeightPx = 0
+    /** 收起态：窗口缩成右侧窄条，点它展开。 */
+    private val virtualDisplayCollapsed = mutableStateOf(false)
+    /** 展开态的位置，收起/展开时用于还原。 */
+    private var virtualDisplayExpandedX = 0
+    private var virtualDisplayExpandedY = 0
     /** Agent 手势穿过超级岛时为 true：窗口不可触摸，岛淡出让路。 */
     private val capsuleYielded = mutableStateOf(false)
     private val restoreCapsule = Runnable { setCapsuleYielded(false) }
@@ -274,10 +280,9 @@ internal class AgentRuntimeOverlayHost(
                     onResume()
                 },
                 onFullscreen = ::requestFullscreenVirtualDisplay,
-                onClose = {
-                    virtualDisplayWindowShown.value = false
-                    removeVirtualDisplayWindow()
-                },
+                onCollapse = ::collapseVirtualDisplayWindow,
+                onExpand = ::expandVirtualDisplayWindow,
+                collapsed = virtualDisplayCollapsed.value,
                 onDrag = ::dragVirtualDisplayWindow,
                 onResize = ::resizeVirtualDisplayWindow,
                 onTapCanvas = { nx, ny, longPress ->
@@ -306,9 +311,13 @@ internal class AgentRuntimeOverlayHost(
         virtualDisplayParams = null
         virtualDisplayWindowDragged.value = false
         virtualDisplayUserWidthPx = 0
+        virtualDisplayUserHeightPx = 0
+        virtualDisplayCollapsed.value = false
     }
 
     private fun updateVirtualDisplayWindowBounds() {
+        // 收起为侧边栏条期间不按内容刷新尺寸，保持窄条形态。
+        if (virtualDisplayCollapsed.value) return
         val wm = windowManager ?: return
         val view = virtualDisplayView ?: return
         val lp = virtualDisplayParams ?: return
@@ -337,8 +346,8 @@ internal class AgentRuntimeOverlayHost(
         }
     }
 
-    /** 右下角缩放手柄拖动：按水平增量调整窗口宽度，高度按宽高比同步。 */
-    private fun resizeVirtualDisplayWindow(dx: Float) {
+    /** 右下角缩放手柄拖动：宽、高各自独立增减，不锁宽高比。 */
+    private fun resizeVirtualDisplayWindow(dx: Float, dy: Float) {
         val wm = windowManager ?: return
         val view = virtualDisplayView ?: return
         val lp = virtualDisplayParams ?: return
@@ -346,22 +355,71 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        // 用「当前窗口宽度 + 本次增量」得到目标宽度，并夹在合理区间内。
-        val width = (lp.width + dx.toInt()).coerceIn(
-            (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt(),
-            (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt(),
-        )
+        val minWidth = (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt()
+        val maxWidth = (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt()
+        val minHeight = dpToPx(VIRTUAL_DISPLAY_MIN_HEIGHT_DP)
+        val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
+        // 宽、高分别用「当前尺寸 + 本次增量」，各自夹到合法区间，互不影响。
+        val width = (lp.width + dx.toInt()).coerceIn(minWidth, maxWidth)
+        val height = (lp.height + dy.toInt()).coerceIn(minHeight, maxHeight)
         virtualDisplayUserWidthPx = width
-        val aspect = virtualDisplayState.value.aspectRatio.takeIf { it > 0.1f } ?: (1080f / 2400f)
-        val chromePx = dpToPx(VIRTUAL_DISPLAY_CHROME_DP)
-        val height = ((width / aspect).toInt() + chromePx)
-            .coerceAtMost((screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt())
+        virtualDisplayUserHeightPx = height
         if (lp.width == width && lp.height == height) return
         lp.width = width
         lp.height = height
         runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
             AndroidAgentLogger.warnThrottled("runtime_virtual_display_resize_handle_failed") {
                 "Agent runtime virtual display resize failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
+    /**
+     * 收起为侧边栏条：把窗口缩成右侧窄条并贴边，保留现场（不销毁视图），
+     * 再次点击窄条即展开回原尺寸与位置。
+     */
+    private fun collapseVirtualDisplayWindow() {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
+        // 记住展开态的位置，展开时还原。
+        virtualDisplayExpandedX = lp.x
+        virtualDisplayExpandedY = lp.y
+        virtualDisplayCollapsed.value = true
+        val barWidth = dpToPx(VIRTUAL_DISPLAY_SIDEBAR_WIDTH_DP)
+        val barHeight = dpToPx(VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_DP)
+        lp.width = barWidth
+        lp.height = barHeight
+        // 贴右侧竖向居中，避开顶部超级岛与底部导航。
+        lp.x = screenWidth - barWidth - dpToPx(6)
+        lp.y = ((screenHeight - barHeight) / 2)
+        runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_collapse_failed") {
+                "Agent runtime virtual display collapse failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
+    /** 从侧边栏条展开：恢复展开态尺寸与位置。 */
+    private fun expandVirtualDisplayWindow() {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        virtualDisplayCollapsed.value = false
+        val (width, height) = virtualDisplayWindowSizePx()
+        lp.width = width
+        lp.height = height
+        if (virtualDisplayExpandedY > 0) {
+            lp.x = virtualDisplayExpandedX
+            lp.y = virtualDisplayExpandedY
+        }
+        runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_expand_failed") {
+                "Agent runtime virtual display expand failed: type=${throwable.safeLogType()}"
             }
         }
     }
@@ -445,26 +503,31 @@ internal class AgentRuntimeOverlayHost(
         }
     }
 
-    /** 小窗尺寸：默认宽度为屏宽的 62%（可用手柄覆盖），高度按虚拟屏宽高比推算。 */
+    /**
+     * 小窗尺寸：默认宽 62% 屏宽、高按虚拟屏比例算初值；
+     * 用户拖过缩放手柄后宽高各自独立生效，不再互相绑定比例。
+     */
     private fun virtualDisplayWindowSizePx(): Pair<Int, Int> {
         val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        // 用户拖动过缩放手柄时用其宽度，并夹在合理区间内。
-        val width = if (virtualDisplayUserWidthPx > 0) {
-            virtualDisplayUserWidthPx.coerceIn((screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt(),
-                (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt())
-        } else {
-            (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
-        }
+        val defaultWidth = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
+        // 默认高度：由默认宽按虚拟屏比例推一次，作为初始值。
         val aspect = virtualDisplayState.value.aspectRatio.takeIf { it > 0.1f } ?: (1080f / 2400f)
-        // 顶端标题栏 34dp + 底部接管栏 32dp + 画布内外留白，转为像素后并入高度。
         val chromePx = dpToPx(VIRTUAL_DISPLAY_CHROME_DP)
-        val canvasHeight = (width / aspect).toInt()
-        // 高度不超过屏幕可用高度的 70%，避免放大后超出屏外。
+        val defaultHeight = ((defaultWidth / aspect).toInt() + chromePx)
+
+        val minWidth = (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt()
+        val maxWidth = (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt()
+        val minHeight = dpToPx(VIRTUAL_DISPLAY_MIN_HEIGHT_DP)
         val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
-        val height = (canvasHeight + chromePx).coerceAtMost(maxHeight)
+
+        // 宽、高分别决定：用户值优先，否则用默认值，各自夹区间。
+        val width = (if (virtualDisplayUserWidthPx > 0) virtualDisplayUserWidthPx else defaultWidth)
+            .coerceIn(minWidth, maxWidth)
+        val height = (if (virtualDisplayUserHeightPx > 0) virtualDisplayUserHeightPx else defaultHeight)
+            .coerceIn(minHeight, maxHeight)
         return width to height
     }
 
@@ -601,7 +664,11 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_MIN_WIDTH_RATIO = 0.42f
         const val VIRTUAL_DISPLAY_MAX_WIDTH_RATIO = 0.96f
         const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 0.7f
+        const val VIRTUAL_DISPLAY_MIN_HEIGHT_DP = 180
         const val VIRTUAL_DISPLAY_CHROME_DP = 90
+        /** 收起为侧边栏时的窄条尺寸。 */
+        const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_DP = 46
+        const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_DP = 132
 
         /** 注入点击只是一个点，目标控件常贴着岛边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8

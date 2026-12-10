@@ -75,9 +75,11 @@ internal fun AgentVirtualDisplayWindow(
     onTakeOver: () -> Unit,
     onResumeAuto: () -> Unit,
     onFullscreen: () -> Unit,
-    onClose: () -> Unit,
+    onCollapse: () -> Unit,
+    onExpand: () -> Unit,
+    collapsed: Boolean,
     onDrag: (Float, Float) -> Unit,
-    onResize: (Float) -> Unit,
+    onResize: (Float, Float) -> Unit,
     onTapCanvas: (Float, Float, Boolean) -> Unit,
     onSwipeCanvas: (Float, Float, Float, Float, Int) -> Unit,
 ) {
@@ -92,6 +94,15 @@ internal fun AgentVirtualDisplayWindow(
     var resizing by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
+    if (collapsed) {
+        // ── 收起态：右侧竖长条，点任意处展开 ───────────────────────────
+        CollapsedSidebarBar(
+            snapshot = snapshot,
+            accent = accent,
+            surfaceStyle = surfaceStyle,
+            onExpand = onExpand,
+        )
+    } else {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -143,11 +154,12 @@ internal fun AgentVirtualDisplayWindow(
                 tint = MiuixTheme.colorScheme.onSurface,
                 onClick = onFullscreen,
             )
+            // 「×」改为收起为侧边栏条，而不是销毁窗口；再次点侧边栏条即可展开。
             WindowIconButton(
                 icon = Icons.Rounded.Close,
-                label = stringResource(R.string.overlay_virtual_close),
-                tint = MiuixTheme.colorScheme.error,
-                onClick = onClose,
+                label = stringResource(R.string.overlay_virtual_collapse),
+                tint = MiuixTheme.colorScheme.onSurface,
+                onClick = onCollapse,
             )
         }
 
@@ -247,11 +259,13 @@ internal fun AgentVirtualDisplayWindow(
                         onDragCancel = { resizing = false },
                         onDrag = { change, dragAmount ->
                             change.consume()
-                            onResize(dragAmount.x)
+                            // 宽高各自独立回传，宿主分别增减。
+                            onResize(dragAmount.x, dragAmount.y)
                         },
                     )
                 },
         )
+    }
     }
 }
 
@@ -281,6 +295,68 @@ private fun ResizeHandle(
                     strokeWidth = stroke,
                     cap = StrokeCap.Round,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 收起态侧边栏条：窄竖条，展示应用名与实时画面的极小取景，点击即展开。
+ */
+@Composable
+private fun CollapsedSidebarBar(
+    snapshot: VirtualDisplaySnapshot,
+    accent: Color,
+    surfaceStyle: AgentOverlaySurfaceStyle,
+    onExpand: () -> Unit,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(4.dp)
+            .clip(shape)
+            .background(surfaceStyle.stageFrameFill)
+            .border(0.75.dp, accent.copy(alpha = 0.4f), shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onExpand,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(vertical = 8.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // 顶部强调色小点，暗示有后台画面在跑。
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+            Spacer(Modifier.height(8.dp))
+            // 竖向排列的应用名首字，作为极简标识。
+            val label = snapshot.appName.take(1).ifBlank { "画" }
+            Text(
+                text = label,
+                color = MiuixTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.height(8.dp))
+            // 底部一个向上的小箭头提示“点击展开”。
+            Canvas(modifier = Modifier.size(14.dp)) {
+                val w = size.width
+                val h = size.height
+                val stroke = 1.6.dp.toPx()
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.2f, h * 0.62f)
+                    lineTo(w * 0.5f, h * 0.32f)
+                    lineTo(w * 0.8f, h * 0.62f)
+                }
+                drawPath(path, color = accent.copy(alpha = 0.8f), style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
     }
