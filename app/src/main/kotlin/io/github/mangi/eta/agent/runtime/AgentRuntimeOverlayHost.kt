@@ -27,11 +27,14 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService
 import io.github.mangi.eta.agent.overlay.AgentOverlayClearance
+import io.github.mangi.eta.agent.overlay.AgentOverlayPhase
 import io.github.mangi.eta.agent.overlay.AgentOverlayState
-import io.github.mangi.eta.agent.overlay.ui.AgentOverlayCapsule
 import io.github.mangi.eta.agent.overlay.ui.AgentOverlayGlow
+import io.github.mangi.eta.agent.overlay.ui.AgentOverlayIsland
 import io.github.mangi.eta.agent.overlay.ui.AgentResultCard
+import io.github.mangi.eta.agent.overlay.ui.AgentVirtualDisplayWindow
 import io.github.mangi.eta.agent.overlay.ui.ScreenCornerRadii
+import io.github.mangi.eta.agent.overlay.ui.overlayPhaseAccent
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplayController
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
 import io.github.mangi.eta.core.AndroidAgentLogger
@@ -43,8 +46,13 @@ import kotlin.concurrent.thread
 import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 
 /**
- * 托管 Agent Runtime 运行期的系统浮窗（边缘氛围光、顶部状态胶囊与底部结果卡片），
- * 统一封装 WindowManager 窗口生命周期、分档尺寸伸缩、手势让路穿透及系统返回拦截。
+ * 托管 Agent Runtime 运行期的系统浮窗，统一封装 WindowManager 窗口生命周期与系统返回拦截。
+ *
+ * v4.4 起布局改为：
+ * - [glowView]   全屏氛围光 / 破壁动画（触摸穿透）
+ * - [islandView] HyperOS 4 超级岛：收起为顶部居中小药丸，展开显示「暂停/查看」
+ * - [virtualDisplayView] 独立虚拟屏悬浮小窗（可拖动、全屏、关闭），由超级岛「查看」开关
+ * - [resultCardView] 任务结束后的底部结果卡片
  */
 internal class AgentRuntimeOverlayHost(
     private val serviceContext: Context,
@@ -63,25 +71,29 @@ internal class AgentRuntimeOverlayHost(
 
     private var windowManager: WindowManager? = null
     private var glowView: ComposeView? = null
-    internal var capsuleView: ComposeView? = null
+    internal var islandView: ComposeView? = null
+    private var virtualDisplayView: ComposeView? = null
     private var resultCardView: ComposeView? = null
     private var glowParams: WindowManager.LayoutParams? = null
-    private var capsuleParams: WindowManager.LayoutParams? = null
+    private var islandParams: WindowManager.LayoutParams? = null
+    private var virtualDisplayParams: WindowManager.LayoutParams? = null
     private var resultCardParams: WindowManager.LayoutParams? = null
     private var resultCardBack: Pair<OnBackInvokedDispatcher, OnBackInvokedCallback>? = null
 
     /** 窗口只投影当前手机控制者；各运行的状态保留在自己的记录中。 */
     private val state = mutableStateOf(AgentOverlayState.Initial)
     private val virtualDisplayState = mutableStateOf(VirtualDisplaySnapshot.Inactive)
-    private val capsuleExpanded = mutableStateOf(false)
-    private val capsuleSupplementFocusable = mutableStateOf(false)
-    /** Agent 手势穿过胶囊时为 true：窗口不可触摸，胶囊淡出让路。 */
+    private val islandExpanded = mutableStateOf(false)
+    /** 独立虚拟屏小窗是否处于展开可见状态（由超级岛「查看」控制）。 */
+    private val virtualDisplayWindowShown = mutableStateOf(false)
+    private val virtualDisplayWindowDragged = mutableStateOf(false)
+    /** Agent 手势穿过超级岛时为 true：窗口不可触摸，岛淡出让路。 */
     private val capsuleYielded = mutableStateOf(false)
     private val restoreCapsule = Runnable { setCapsuleYielded(false) }
 
     private val clearanceHost = object : AgentOverlayClearance.Host {
         override fun capsuleTouchBounds(): Rect? {
-            val view = capsuleView?.takeIf { it.isAttachedToWindow } ?: return null
+            val view = islandView?.takeIf { it.isAttachedToWindow } ?: return null
             val location = IntArray(2).also(view::getLocationOnScreen)
             val slop = dpToPx(CAPSULE_CLEARANCE_SLOP_DP)
             return Rect(
@@ -112,7 +124,7 @@ internal class AgentRuntimeOverlayHost(
         get() = virtualDisplayState.value.active
 
     val isCapsuleVisible: Boolean
-        get() = capsuleView != null
+        get() = islandView != null
 
     val isResultCardVisible: Boolean
         get() = resultCardView != null
@@ -129,30 +141,50 @@ internal class AgentRuntimeOverlayHost(
     fun updateVirtualDisplay(snapshot: VirtualDisplaySnapshot): Boolean {
         val wasActive = virtualDisplayState.value.active
         virtualDisplayState.value = snapshot
+        // 独立小窗只在虚拟屏有画面时保留；虚拟屏停止则先收起小窗。
+        if (!snapshot.active) {
+            VirtualDisplayController.setStageExpanded(false)
+            if (virtualDisplayWindowShown.value) {
+                virtualDisplayWindowShown.value = false
+                removeVirtualDisplayWindow()
+            }
+        } else if (virtualDisplayWindowShown.value) {
+            updateVirtualDisplayWindowBounds()
+        }
         if (wasActive != snapshot.active) {
-            if (!snapshot.active) VirtualDisplayController.setStageExpanded(false)
-            updateCapsuleWindowBounds()
+            updateIslandWindowBounds()
             return true
         }
         return false
     }
 
     fun resetExpansion() {
-        capsuleExpanded.value = false
+        islandExpanded.value = false
+        virtualDisplayWindowShown.value = false
+        removeVirtualDisplayWindow()
     }
 
     fun setKeepScreenOn(enabled: Boolean) {
-        capsuleView?.keepScreenOn = enabled
+        islandView?.keepScreenOn = enabled
+        virtualDisplayView?.keepScreenOn = enabled
+    }
+
+    /**
+     * 兼容旧调用：原胶囊的补充输入需要窗口临时可获焦。
+     * 超级岛不再内嵌输入框，这里保留签名但仅在输入面板存在时调整焦点。
+     */
+    fun setCapsuleInputMode(focusable: Boolean) {
+        // 超级岛没有补充输入面板，无需切换焦点；保留方法以兼容调用点。
     }
 
     fun showAmbient() {
-        if (capsuleView != null) return
+        if (islandView != null) return
         // TYPE_ACCESSIBILITY_OVERLAY 免 SYSTEM_ALERT_WINDOW 权限；仅回退态（无障碍未启用）才需检查
         if (AgentAccessibilityService.current() == null && !Settings.canDrawOverlays(serviceContext)) return
         val wm = overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         windowManager = wm
 
-        // ── 氛围光窗口：全屏触摸穿透，彩虹光圈（后台虚拟屏运行时隐藏流光，仅承载全屏破壁动画） ─
+        // ── 氛围光窗口：全屏触摸穿透（后台虚拟屏运行时隐藏流光，仅承载全屏破壁动画） ─
         val glow = createOverlayComposeView {
             AgentOverlayGlow(
                 state = state.value,
@@ -169,15 +201,16 @@ internal class AgentRuntimeOverlayHost(
         glowView = glow
         glowParams = glowLp
 
-        // ── 状态胶囊窗口：状态栏下方居中，收起时一句状态（含微缩镜），点击展开控制与画廊视窗 ─
-        val capsule = createOverlayComposeView {
+        // ── HyperOS 4 超级岛：顶部居中药丸，收起一句状态，展开暂停/查看 ─────────
+        val island = createOverlayComposeView {
             val controlRunId = currentDisplayedRun()?.runId
-            AgentOverlayCapsule(
+            AgentOverlayIsland(
                 state = state.value,
-                expanded = capsuleExpanded.value,
+                expanded = islandExpanded.value,
                 yielded = capsuleYielded.value,
-                onToggleExpanded = ::toggleCapsule,
-                onCollapsedSettled = ::onCapsuleCollapsedSettled,
+                virtualDisplay = virtualDisplayState.value,
+                onToggleExpanded = ::toggleIsland,
+                onCollapsedSettled = ::onIslandCollapsedSettled,
                 onPause = {
                     VirtualDisplayController.setUserControlling(false)
                     onPause(controlRunId)
@@ -186,37 +219,19 @@ internal class AgentRuntimeOverlayHost(
                     VirtualDisplayController.setUserControlling(false)
                     onResume()
                 },
-                onStop = { onStop(controlRunId) },
-                onSupplementModeChange = ::setCapsuleInputMode,
-                onSupplement = { onSupplement(controlRunId, it) },
-                virtualDisplay = virtualDisplayState.value,
-                onTakeOverVirtualDisplay = {
-                    VirtualDisplayController.setUserControlling(true)
-                    onPause(controlRunId)
-                },
-                onResumeVirtualDisplay = {
-                    VirtualDisplayController.setUserControlling(false)
-                    onResume()
-                },
-                onFullscreenVirtualDisplay = ::requestFullscreenVirtualDisplay,
-                onTapVirtualCanvas = { nx, ny, longPress ->
-                    VirtualDisplayController.dispatchUserTapOnCanvas(nx, ny, longPress)
-                },
-                onSwipeVirtualCanvas = { sx, sy, ex, ey, durationMs ->
-                    VirtualDisplayController.dispatchUserSwipeOnCanvas(sx, sy, ex, ey, durationMs)
-                },
+                onViewVirtualDisplay = ::toggleVirtualDisplayWindow,
             )
         }
-        val capsuleLp = capsuleLayoutParams()
-        capsule.keepScreenOn = isKeepScreenOn()
-        runCatching { wm.addView(capsule, capsuleLp) }.onFailure { throwable ->
-            AndroidAgentLogger.warnThrottled("runtime_capsule_add_view_failed") {
-                "Agent runtime capsule addView failed: type=${throwable.safeLogType()}"
+        val islandLp = islandLayoutParams()
+        island.keepScreenOn = isKeepScreenOn()
+        runCatching { wm.addView(island, islandLp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_island_add_view_failed") {
+                "Agent runtime island addView failed: type=${throwable.safeLogType()}"
             }
             return
         }
-        capsuleView = capsule
-        capsuleParams = capsuleLp
+        islandView = island
+        islandParams = islandLp
     }
 
     fun showResultCard(): Boolean {
@@ -255,130 +270,143 @@ internal class AgentRuntimeOverlayHost(
         return true
     }
 
-    fun setCapsuleInputMode(focusable: Boolean) {
-        capsuleSupplementFocusable.value = focusable
-        if (capsuleExpanded.value) updateCapsuleWindowBounds(expanding = true)
-        val wm = windowManager ?: return
-        val capsule = capsuleView ?: return
-        val lp = capsuleParams ?: return
-        val nextFlags = if (focusable) {
-            lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+    // ── 超级岛展开/收起 ────────────────────────────────────────────────
+
+    private fun toggleIsland() {
+        val expand = !islandExpanded.value
+        if (expand) updateIslandWindowBounds(expanding = true)
+        islandExpanded.value = expand
+    }
+
+    private fun onIslandCollapsedSettled() {
+        if (!islandExpanded.value) updateIslandWindowBounds(expanding = false)
+    }
+
+    private fun updateIslandWindowBounds(expanding: Boolean = islandExpanded.value) {
+        val widthDp = if (expanding) {
+            ISLAND_STAGE_WINDOW_WIDTH_DP
         } else {
-            lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            ISLAND_WINDOW_WIDTH_DP
         }
-        if (lp.flags == nextFlags) return
-        lp.flags = nextFlags
-        runCatching { wm.updateViewLayout(capsule, lp) }.onFailure { throwable ->
-            AndroidAgentLogger.warnThrottled("runtime_capsule_focus_update_failed") {
-                "Agent runtime capsule focus update failed: type=${throwable.safeLogType()}"
-            }
-        }
+        val heightDp = if (expanding) ISLAND_EXPANDED_HEIGHT_DP else ISLAND_COLLAPSED_HEIGHT_DP
+        setIslandWindowSize(widthDp, heightDp)
     }
 
-    fun removeAmbientWindows() {
-        mainHandler.removeCallbacks(restoreCapsule)
-        capsuleYielded.value = false
-        capsuleView?.keepScreenOn = false
-        capsuleView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        glowView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        capsuleView = null
-        glowView = null
-        capsuleParams = null
-        glowParams = null
-    }
-
-    fun removeAllWindows() {
-        mainHandler.removeCallbacks(restoreCapsule)
-        capsuleYielded.value = false
-        capsuleView?.keepScreenOn = false
-        unregisterResultCardBack()
-        resultCardView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        capsuleView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        glowView?.let { view -> runCatching { windowManager?.removeView(view) } }
-        resultCardView = null
-        capsuleView = null
-        glowView = null
-        resultCardParams = null
-        capsuleParams = null
-        glowParams = null
-        windowManager = null
-    }
-
-    /**
-     * 让路时同步切换触摸穿透：标志位立刻生效保证手势不被截走，视觉过渡交给胶囊内的动画。
-     * 恢复时先淡入再收回触摸，两者顺序无关紧要，因为恢复发生在手势结束之后。
-     */
-    private fun setCapsuleYielded(yielded: Boolean) {
-        if (!yielded) mainHandler.removeCallbacks(restoreCapsule)
-        capsuleYielded.value = yielded
+    private fun setIslandWindowSize(widthDp: Int, heightDp: Int) {
         val wm = windowManager ?: return
-        val capsule = capsuleView ?: return
-        val lp = capsuleParams ?: return
-        val nextFlags = if (yielded) {
-            lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
-            lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        }
-        if (lp.flags == nextFlags) return
-        lp.flags = nextFlags
-        runCatching { wm.updateViewLayout(capsule, lp) }.onFailure { throwable ->
-            AndroidAgentLogger.warnThrottled("runtime_capsule_clearance_failed") {
-                "Agent runtime capsule clearance update failed: type=${throwable.safeLogType()}"
-            }
-        }
-    }
-
-    private fun toggleCapsule() {
-        val expand = !capsuleExpanded.value
-        VirtualDisplayController.setStageExpanded(expand && virtualDisplayState.value.active)
-        // 先把窗口扩到展开档再开始动画；收起由胶囊在动画结束后回调 onCollapsedSettled 缩窗。
-        if (expand) updateCapsuleWindowBounds(expanding = true)
-        capsuleExpanded.value = expand
-    }
-
-    private fun onCapsuleCollapsedSettled() {
-        if (!capsuleExpanded.value) {
-            VirtualDisplayController.setStageExpanded(false)
-            updateCapsuleWindowBounds(expanding = false)
-        }
-    }
-
-    private fun updateCapsuleWindowBounds(expanding: Boolean = capsuleExpanded.value) {
-        val vdActive = virtualDisplayState.value.active
-        val focusable = capsuleSupplementFocusable.value
-        // 虚拟屏激活时窗口宽度固定为展开档，避免展开/收起修改 WindowManager 宽度引发居中水平跳帧。
-        val widthDp = if (vdActive) {
-            CAPSULE_STAGE_WINDOW_WIDTH_DP
-        } else {
-            CAPSULE_WINDOW_WIDTH_DP
-        }
-        val heightDp = when {
-            focusable && expanding -> CAPSULE_SUPPLEMENT_HEIGHT_DP
-            expanding && vdActive -> CAPSULE_STAGE_HEIGHT_DP
-            expanding -> CAPSULE_CONTROLS_HEIGHT_DP
-            else -> CAPSULE_COLLAPSED_HEIGHT_DP
-        }
-        setCapsuleWindowSize(widthDp, heightDp)
-    }
-
-    private fun setCapsuleWindowSize(widthDp: Int, heightDp: Int) {
-        val wm = windowManager ?: return
-        val capsule = capsuleView ?: return
-        val lp = capsuleParams ?: return
+        val island = islandView ?: return
+        val lp = islandParams ?: return
         val width = dpToPx(widthDp)
         val height = dpToPx(heightDp)
         if (lp.width == width && lp.height == height) return
         lp.width = width
         lp.height = height
-        runCatching { wm.updateViewLayout(capsule, lp) }.onFailure { throwable ->
-            AndroidAgentLogger.warnThrottled("runtime_capsule_resize_failed") {
-                "Agent runtime capsule resize failed: type=${throwable.safeLogType()}"
+        runCatching { wm.updateViewLayout(island, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_island_resize_failed") {
+                "Agent runtime island resize failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
+    // ── 独立虚拟屏悬浮小窗 ─────────────────────────────────────────────
+
+    private fun toggleVirtualDisplayWindow() {
+        if (virtualDisplayWindowShown.value) {
+            virtualDisplayWindowShown.value = false
+            removeVirtualDisplayWindow()
+        } else {
+            if (!virtualDisplayState.value.active) return
+            virtualDisplayWindowShown.value = true
+            showVirtualDisplayWindow()
+        }
+    }
+
+    private fun showVirtualDisplayWindow() {
+        val wm = windowManager ?: return
+        if (virtualDisplayView != null) {
+            updateVirtualDisplayWindowBounds()
+            return
+        }
+        val view = createOverlayComposeView {
+            val accent = overlayPhaseAccent(state.value.phase)
+            AgentVirtualDisplayWindow(
+                snapshot = virtualDisplayState.value,
+                accent = accent,
+                isPaused = state.value.phase == AgentOverlayPhase.PAUSED,
+                onTakeOver = {
+                    VirtualDisplayController.setUserControlling(true)
+                    onPause(currentDisplayedRun()?.runId)
+                },
+                onResumeAuto = {
+                    VirtualDisplayController.setUserControlling(false)
+                    onResume()
+                },
+                onFullscreen = ::requestFullscreenVirtualDisplay,
+                onClose = {
+                    virtualDisplayWindowShown.value = false
+                    removeVirtualDisplayWindow()
+                },
+                onDrag = ::dragVirtualDisplayWindow,
+                onTapCanvas = { nx, ny, longPress ->
+                    VirtualDisplayController.dispatchUserTapOnCanvas(nx, ny, longPress)
+                },
+                onSwipeCanvas = { sx, sy, ex, ey, durationMs ->
+                    VirtualDisplayController.dispatchUserSwipeOnCanvas(sx, sy, ex, ey, durationMs)
+                },
+            )
+        }
+        val lp = virtualDisplayLayoutParams()
+        runCatching { wm.addView(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_add_view_failed") {
+                "Agent runtime virtual display addView failed: type=${throwable.safeLogType()}"
+            }
+            virtualDisplayWindowShown.value = false
+            return
+        }
+        virtualDisplayView = view
+        virtualDisplayParams = lp
+    }
+
+    private fun removeVirtualDisplayWindow() {
+        virtualDisplayView?.let { view -> runCatching { windowManager?.removeView(view) } }
+        virtualDisplayView = null
+        virtualDisplayParams = null
+        virtualDisplayWindowDragged.value = false
+    }
+
+    private fun updateVirtualDisplayWindowBounds() {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        val size = virtualDisplayWindowSizePx()
+        if (lp.width == size.first && lp.height == size.second) return
+        lp.width = size.first
+        lp.height = size.second
+        runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_resize_failed") {
+                "Agent runtime virtual display resize failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
+    /** 拖动小窗：收到 Compose 拖动增量后更新窗口 x/y。 */
+    private fun dragVirtualDisplayWindow(dx: Float, dy: Float) {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        lp.x = (lp.x + dx.toInt())
+        lp.y = (lp.y + dy.toInt())
+        runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_drag_failed") {
+                "Agent runtime virtual display drag failed: type=${throwable.safeLogType()}"
             }
         }
     }
 
     private fun requestFullscreenVirtualDisplay() {
-        capsuleExpanded.value = false
+        islandExpanded.value = false
+        virtualDisplayWindowShown.value = false
+        removeVirtualDisplayWindow()
         VirtualDisplayController.setStageExpanded(false)
         thread(name = "eta-vd-fullscreen-handoff", isDaemon = true) {
             VirtualDisplayController.handoffToMainDisplay(serviceContext)
@@ -430,14 +458,13 @@ internal class AgentRuntimeOverlayHost(
         }
 
     /**
-     * 胶囊窗口使用固定宽度与分档高度，动画只在窗口内进行。
-     * WRAP_CONTENT 会让每一帧的尺寸变化都触发 WindowManager 重新布局整个窗口，这是卡顿的来源；
-     * 但窗口内透明区域同样会吞掉触摸（包括 Agent 自己注入的点击），所以高度只在需要时扩大。
+     * 超级岛窗口：固定宽度 + 分档高度，动画只在窗口内进行（避免逐帧重排窗口）。
+     * 收起/展开切换时由 updateIslandWindowBounds 改窗口尺寸，透明区域不吞触摸。
      */
-    private fun capsuleLayoutParams(): WindowManager.LayoutParams =
+    private fun islandLayoutParams(): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
-            dpToPx(if (virtualDisplayState.value.active) CAPSULE_STAGE_WINDOW_WIDTH_DP else CAPSULE_WINDOW_WIDTH_DP),
-            dpToPx(CAPSULE_COLLAPSED_HEIGHT_DP),
+            dpToPx(ISLAND_WINDOW_WIDTH_DP),
+            dpToPx(ISLAND_COLLAPSED_HEIGHT_DP),
             overlayType(),
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -445,12 +472,52 @@ internal class AgentRuntimeOverlayHost(
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            // 贴在状态栏下方居中：远离多数应用的主要点击区，也和系统胶囊、流体云的位置习惯一致。
+            // 贴状态栏下方居中：远离多数应用的主要点击区，与系统灵动岛/流体云位置习惯一致。
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = statusBarHeightPx()
             windowAnimations = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         }
+
+    /** 独立虚拟屏小窗：固定尺寸、可拖动；初始落在屏幕中上部偏右。 */
+    private fun virtualDisplayLayoutParams(): WindowManager.LayoutParams {
+        val (width, height) = virtualDisplayWindowSizePx()
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
+        return WindowManager.LayoutParams(
+            width,
+            height,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            // 初始位置：水平居中偏右，垂直落在状态栏下方一段距离，避开顶部超级岛。
+            x = ((screenWidth - width) / 2)
+            y = (screenHeight * 0.18f).toInt()
+            windowAnimations = 0
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        }
+    }
+
+    /** 小窗尺寸：宽度为屏宽的 62%，高度按虚拟屏宽高比推算（16:9 及更长的竖屏都成立）。 */
+    private fun virtualDisplayWindowSizePx(): Pair<Int, Int> {
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        val width = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
+        val aspect = virtualDisplayState.value.aspectRatio.takeIf { it > 0.1f } ?: (1080f / 2400f)
+        // 顶端标题栏 34dp + 底部接管栏 32dp + 画布内外留白，转为像素后并入高度。
+        val chromePx = dpToPx(VIRTUAL_DISPLAY_CHROME_DP)
+        val canvasHeight = (width / aspect).toInt()
+        val height = (canvasHeight + chromePx).coerceAtMost((screenWidth * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt())
+        return width to height
+    }
 
     private fun statusBarHeightPx(): Int {
         val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
@@ -490,6 +557,62 @@ internal class AgentRuntimeOverlayHost(
     private fun overlayContext(): Context =
         AgentAccessibilityService.current() ?: serviceContext
 
+    fun removeAmbientWindows() {
+        mainHandler.removeCallbacks(restoreCapsule)
+        capsuleYielded.value = false
+        islandView?.keepScreenOn = false
+        removeVirtualDisplayWindow()
+        virtualDisplayWindowShown.value = false
+        islandView?.let { view -> runCatching { windowManager?.removeView(view) } }
+        glowView?.let { view -> runCatching { windowManager?.removeView(view) } }
+        islandView = null
+        glowView = null
+        islandParams = null
+        glowParams = null
+    }
+
+    fun removeAllWindows() {
+        mainHandler.removeCallbacks(restoreCapsule)
+        capsuleYielded.value = false
+        islandView?.keepScreenOn = false
+        unregisterResultCardBack()
+        resultCardView?.let { view -> runCatching { windowManager?.removeView(view) } }
+        removeVirtualDisplayWindow()
+        virtualDisplayWindowShown.value = false
+        islandView?.let { view -> runCatching { windowManager?.removeView(view) } }
+        glowView?.let { view -> runCatching { windowManager?.removeView(view) } }
+        resultCardView = null
+        islandView = null
+        glowView = null
+        resultCardParams = null
+        islandParams = null
+        glowParams = null
+        windowManager = null
+    }
+
+    /**
+     * 让路时同步切换触摸穿透：标志位立刻生效保证手势不被截走，视觉过渡交给岛内动画。
+     */
+    private fun setCapsuleYielded(yielded: Boolean) {
+        if (!yielded) mainHandler.removeCallbacks(restoreCapsule)
+        capsuleYielded.value = yielded
+        val wm = windowManager ?: return
+        val island = islandView ?: return
+        val lp = islandParams ?: return
+        val nextFlags = if (yielded) {
+            lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        }
+        if (lp.flags == nextFlags) return
+        lp.flags = nextFlags
+        runCatching { wm.updateViewLayout(island, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_island_clearance_failed") {
+                "Agent runtime island clearance update failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     private fun glowLayoutParams(): WindowManager.LayoutParams {
         // 真实屏幕高度（含状态栏 + 导航栏），MATCH_PARENT 在部分设备不含系统栏
@@ -524,7 +647,7 @@ internal class AgentRuntimeOverlayHost(
 
     /**
      * 屏幕四角的物理圆角半径。光效窗口覆盖整屏，直接取 Display 上报的值；
-     * 部分 ROM 不上报时用 0，兜底按常见大圆角机型估一个保守值，宁可略小也不让光带越出屏幕。
+     * 部分 ROM 不上报时用 0，兜底按常见大圆角机型估一个保守值。
      */
     private fun screenCornerRadii(): ScreenCornerRadii {
         val display = (overlayContext().getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager)
@@ -548,13 +671,20 @@ internal class AgentRuntimeOverlayHost(
 
     private companion object {
         const val RESULT_CARD_HEIGHT_RATIO = 0.5f
-        const val CAPSULE_WINDOW_WIDTH_DP = 272
-        const val CAPSULE_STAGE_WINDOW_WIDTH_DP = 324
-        const val CAPSULE_COLLAPSED_HEIGHT_DP = 68
-        const val CAPSULE_CONTROLS_HEIGHT_DP = 124
-        const val CAPSULE_STAGE_HEIGHT_DP = 524
-        const val CAPSULE_SUPPLEMENT_HEIGHT_DP = 260
-        /** 注入点击只是一个点，目标控件常贴着胶囊边缘，判定范围向外多留一点。 */
+
+        /** 超级岛窗口宽度（内容宽度 + 左右 12.dp 内边距）；收起态。 */
+        const val ISLAND_WINDOW_WIDTH_DP = 156
+        /** 超级岛展开档窗口宽度（内容 320.dp + 左右各 12.dp）。 */
+        const val ISLAND_STAGE_WINDOW_WIDTH_DP = 344
+        const val ISLAND_COLLAPSED_HEIGHT_DP = 40
+        const val ISLAND_EXPANDED_HEIGHT_DP = 104
+
+        /** 独立虚拟屏小窗：宽度占屏宽比例、最大高度占屏宽比例、标题栏+底栏总高。 */
+        const val VIRTUAL_DISPLAY_WIDTH_RATIO = 0.62f
+        const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 1.28f
+        const val VIRTUAL_DISPLAY_CHROME_DP = 90
+
+        /** 注入点击只是一个点，目标控件常贴着岛边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8
         const val FALLBACK_SCREEN_CORNER_DP = 28
     }

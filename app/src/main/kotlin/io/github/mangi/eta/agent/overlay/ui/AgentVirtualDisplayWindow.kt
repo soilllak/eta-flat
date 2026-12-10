@@ -1,0 +1,447 @@
+package io.github.mangi.eta.agent.overlay.ui
+
+import android.os.SystemClock
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.mangi.eta.R
+import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
+import io.github.mangi.eta.agent.virtualdisplay.VirtualTouchEffect
+import kotlin.math.hypot
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+/**
+ * HyperOS 风格独立虚拟屏悬浮小窗。
+ *
+ * 原本虚拟屏画布内嵌在顶部胶囊的展开面板里；这里把它拆成一个可以自由拖动、
+ * 可一键全屏、可单独关闭的独立悬浮窗，行为对齐 HyperOS / 系统级小窗：
+ * - 顶部标题栏：应用名 + 接管状态，右侧「全屏」「关闭」按钮；整条标题栏可拖动。
+ * - 中部画布：与虚拟屏等比例，手指可直接点按/滑动接管，点击光效保留。
+ * - 底部操作栏：接管/继续 一键切换。
+ */
+@Composable
+internal fun AgentVirtualDisplayWindow(
+    snapshot: VirtualDisplaySnapshot,
+    accent: Color,
+    isPaused: Boolean,
+    onTakeOver: () -> Unit,
+    onResumeAuto: () -> Unit,
+    onFullscreen: () -> Unit,
+    onClose: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onTapCanvas: (Float, Float, Boolean) -> Unit,
+    onSwipeCanvas: (Float, Float, Float, Float, Int) -> Unit,
+) {
+    val frameShape = RoundedCornerShape(WindowFrameCorner)
+    val surfaceStyle = rememberAgentOverlaySurfaceStyle()
+    val borderColor = if (snapshot.userControlling || isPaused) {
+        accent.copy(alpha = 0.42f)
+    } else {
+        surfaceStyle.stageFrameBorder
+    }
+    var dragging by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .clip(frameShape)
+            .background(surfaceStyle.stageFrameFill)
+            .border(
+                width = if (dragging) 1.05.dp else 0.75.dp,
+                color = if (dragging) accent.copy(alpha = 0.55f) else borderColor,
+                shape = frameShape,
+            ),
+    ) {
+        // ── 可拖动标题栏 ─────────────────────────────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .background(Color.Black.copy(alpha = if (surfaceStyle.isDark) 0.18f else 0.05f))
+                .draggableTitleBar(onDrag = onDrag, onChangeDragging = { dragging = it })
+                .padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // 左侧拖动把手
+            Box(
+                modifier = Modifier
+                    .width(16.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(accent.copy(alpha = 0.45f)),
+            )
+            Spacer(Modifier.width(8.dp))
+            val title = if (snapshot.appName.isNotBlank()) {
+                snapshot.appName
+            } else {
+                stringResource(R.string.overlay_virtual_canvas_auto)
+            }
+            Text(
+                text = title,
+                color = MiuixTheme.colorScheme.onSurface,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            WindowIconButton(
+                icon = Icons.Rounded.OpenInFull,
+                label = stringResource(R.string.overlay_virtual_fullscreen),
+                tint = MiuixTheme.colorScheme.onSurface,
+                onClick = onFullscreen,
+            )
+            WindowIconButton(
+                icon = Icons.Rounded.Close,
+                label = stringResource(R.string.overlay_virtual_close),
+                tint = MiuixTheme.colorScheme.error,
+                onClick = onClose,
+            )
+        }
+
+        // ── 画布 ────────────────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = CanvasInset, vertical = CanvasInset)
+                .clip(RoundedCornerShape(WindowCanvasCorner))
+                .background(surfaceStyle.stageFrameFill)
+                .border(0.6.dp, borderColor, RoundedCornerShape(WindowCanvasCorner))
+                .canvasGestureHandler(
+                    snapshot = snapshot,
+                    isPaused = isPaused,
+                    onTakeOver = onTakeOver,
+                    onTapCanvas = onTapCanvas,
+                    onSwipeCanvas = onSwipeCanvas,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            val frame = snapshot.frame
+            if (frame != null) {
+                Image(
+                    bitmap = frame,
+                    contentDescription = snapshot.appName.ifBlank {
+                        stringResource(R.string.overlay_virtual_canvas_auto)
+                    },
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = snapshot.appName.ifBlank {
+                        stringResource(R.string.overlay_virtual_canvas_auto)
+                    },
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                )
+            }
+            WindowTouchEffectOverlay(effect = snapshot.touchEffect, accent = accent)
+        }
+
+        // ── 底部接管栏 ───────────────────────────────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(32.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val modeLabel = stringResource(
+                if (snapshot.userControlling || isPaused) {
+                    R.string.overlay_virtual_canvas_takeover
+                } else {
+                    R.string.overlay_virtual_canvas_auto
+                },
+            )
+            Text(
+                text = modeLabel,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            WindowTextPill(
+                label = stringResource(
+                    if (snapshot.userControlling || isPaused) {
+                        R.string.overlay_virtual_continue
+                    } else {
+                        R.string.overlay_virtual_takeover
+                    },
+                ),
+                highlighted = snapshot.userControlling || isPaused,
+                accent = accent,
+                onClick = {
+                    if (snapshot.userControlling || isPaused) onResumeAuto() else onTakeOver()
+                },
+            )
+        }
+    }
+}
+
+/** 标题栏拖动：位移实时回调给宿主，由宿主更新窗口 LayoutParams。 */
+private fun Modifier.draggableTitleBar(
+    onDrag: (Float, Float) -> Unit,
+    onChangeDragging: (Boolean) -> Unit,
+): Modifier = this.pointerInput(Unit) {
+    detectDragGestures(
+        onDragStart = { onChangeDragging(true) },
+        onDragEnd = { onChangeDragging(false) },
+        onDragCancel = { onChangeDragging(false) },
+        onDrag = { change, dragAmount ->
+            change.consume()
+            onDrag(dragAmount.x, dragAmount.y)
+        },
+    )
+}
+
+/** 画布手势：点按 / 滑动 / 长按，交给宿主换算归一化坐标后注入。 */
+private fun Modifier.canvasGestureHandler(
+    snapshot: VirtualDisplaySnapshot,
+    isPaused: Boolean,
+    onTakeOver: () -> Unit,
+    onTapCanvas: (Float, Float, Boolean) -> Unit,
+    onSwipeCanvas: (Float, Float, Float, Float, Int) -> Unit,
+): Modifier = this.then(
+    Modifier.pointerInput(snapshot.displayId, snapshot.userControlling, isPaused) {
+        val touchSlopPx = viewConfiguration.touchSlop
+        val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            down.consume()
+            val startPos = down.position
+            val downAt = SystemClock.uptimeMillis()
+            var lastPos = startPos
+            var dragged = false
+
+            do {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                if (change != null) {
+                    lastPos = change.position
+                    if (hypot(lastPos.x - startPos.x, lastPos.y - startPos.y) > touchSlopPx) {
+                        dragged = true
+                    }
+                    change.consume()
+                }
+            } while (event.changes.any { it.pressed })
+
+            val w = size.width.toFloat().coerceAtLeast(1f)
+            val h = size.height.toFloat().coerceAtLeast(1f)
+            if (!snapshot.userControlling && !isPaused) {
+                onTakeOver()
+            }
+            val elapsed = (SystemClock.uptimeMillis() - downAt).toInt()
+            if (dragged) {
+                onSwipeCanvas(
+                    (startPos.x / w).coerceIn(0f, 1f),
+                    (startPos.y / h).coerceIn(0f, 1f),
+                    (lastPos.x / w).coerceIn(0f, 1f),
+                    (lastPos.y / h).coerceIn(0f, 1f),
+                    elapsed.coerceIn(180, 900),
+                )
+            } else {
+                onTapCanvas(
+                    (lastPos.x / w).coerceIn(0f, 1f),
+                    (lastPos.y / h).coerceIn(0f, 1f),
+                    elapsed >= longPressTimeoutMs,
+                )
+            }
+        }
+    },
+)
+
+@Composable
+private fun WindowIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.size(15.dp),
+            tint = tint,
+        )
+    }
+}
+
+@Composable
+private fun WindowTextPill(
+    label: String,
+    highlighted: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(13.5.dp)
+    val bg = if (highlighted) {
+        accent.copy(alpha = 0.16f)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+    }
+    val borderColor = if (highlighted) {
+        accent.copy(alpha = 0.30f)
+    } else {
+        MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    }
+    val textColor = if (highlighted) accent else MiuixTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .height(24.dp)
+            .clip(shape)
+            .background(bg)
+            .border(0.6.dp, borderColor, shape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 画布内触控光效：点击水波纹，滑动流光尾迹。 */
+@Composable
+private fun WindowTouchEffectOverlay(
+    effect: VirtualTouchEffect?,
+    accent: Color,
+) {
+    if (effect == null) return
+    val progress = remember(effect.sequence) { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(effect.sequence) {
+        val duration = when (effect) {
+            is VirtualTouchEffect.Tap -> if (effect.longPress) 540 else 380
+            is VirtualTouchEffect.Swipe -> effect.durationMs.coerceIn(240, 900)
+        }
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = duration,
+                easing = if (effect is VirtualTouchEffect.Tap) {
+                    CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+                } else {
+                    androidx.compose.animation.core.LinearEasing
+                },
+            ),
+        )
+    }
+
+    val p = progress.value
+    if (p >= 0.99f) return
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        when (effect) {
+            is VirtualTouchEffect.Tap -> {
+                val center = Offset(effect.normalizedX * size.width, effect.normalizedY * size.height)
+                val maxRadius = (if (effect.longPress) 20.dp else 15.dp).toPx()
+                val minRadius = 3.5.dp.toPx()
+                val radius = minRadius + (maxRadius - minRadius) * p
+                val fade = (1f - p).coerceIn(0f, 1f)
+                drawCircle(accent.copy(alpha = 0.18f * fade), radius, center)
+                drawCircle(
+                    accent.copy(alpha = 0.88f * fade),
+                    radius,
+                    center,
+                    style = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+
+            is VirtualTouchEffect.Swipe -> {
+                val start = Offset(effect.startX * size.width, effect.startY * size.height)
+                val end = Offset(effect.endX * size.width, effect.endY * size.height)
+                val fade = (1f - p).coerceIn(0f, 1f)
+                val tail = 0.35f
+                val from = Offset(
+                    start.x + (end.x - start.x) * (p * (1f - tail)).coerceIn(0f, 1f),
+                    start.y + (end.y - start.y) * (p * (1f - tail)).coerceIn(0f, 1f),
+                )
+                val to = Offset(
+                    start.x + (end.x - start.x) * p.coerceIn(0f, 1f),
+                    start.y + (end.y - start.y) * p.coerceIn(0f, 1f),
+                )
+                drawLine(
+                    color = accent.copy(alpha = 0.75f * fade),
+                    start = from,
+                    end = to,
+                    strokeWidth = 3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                )
+            }
+        }
+    }
+}
+
+private val WindowFrameCorner = 22.dp
+private val WindowCanvasCorner = 16.dp
+private val CanvasInset = 6.dp

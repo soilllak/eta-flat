@@ -15,6 +15,8 @@
   <string name="overlay_virtual_takeover">接管</string>
   <string name="overlay_virtual_continue">繼續</string>
   <string name="overlay_virtual_fullscreen">全螢幕</string>
+  <string name="overlay_island_view">查看</string>
+  <string name="overlay_virtual_close">關閉小窗</string>
   <string name="overlay_virtual_collapse">收起畫板</string>
   <string name="overlay_result_open_virtual_app">開啟畫面</string>
   <string name="browser_clear_shared_data">清除所有瀏覽器資料</string>
