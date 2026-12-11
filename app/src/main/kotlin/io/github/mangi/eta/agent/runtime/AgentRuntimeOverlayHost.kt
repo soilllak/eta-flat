@@ -6,6 +6,7 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Handler
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Display
 import android.view.Gravity
@@ -97,6 +98,8 @@ internal class AgentRuntimeOverlayHost(
     private var virtualDisplayDismissed = false
     /** 上一次看到的虚拟屏 displayId，用于识别新会话。 */
     private var virtualDisplayLastDisplayId = Int.MIN_VALUE
+    /** 上次尝试创建小窗的时间；失败后进入冷却，避免每帧重建 ComposeView 拖垮主线程。 */
+    private var virtualDisplayLastShowAttemptMs = 0L
     /** 展开态的位置，收起/展开时用于还原。 */
     private var virtualDisplayExpandedX = 0
     private var virtualDisplayExpandedY = 0
@@ -168,9 +171,15 @@ internal class AgentRuntimeOverlayHost(
                 removeVirtualDisplayWindow()
             }
         } else if (!virtualDisplayDismissed && virtualDisplayView == null) {
-            // 虚拟屏 active 但窗口缺失（首次出现 / 被清理后 / 新会话），且非用户主动关闭 → 补建。
-            virtualDisplayWindowShown.value = true
-            showVirtualDisplayWindow()
+            // 虚拟屏 active 但窗口缺失，且非用户主动关闭 → 补建。
+            // 关键：加冷却，避免 addView 失败/无 windowManager 时每帧重试重建 ComposeView（会卡死主线程）。
+            val now = SystemClock.uptimeMillis()
+            if (now - virtualDisplayLastShowAttemptMs >= VIRTUAL_DISPLAY_SHOW_COOLDOWN_MS) {
+                virtualDisplayLastShowAttemptMs = now
+                virtualDisplayWindowShown.value = true
+                val ok = showVirtualDisplayWindow()
+                if (!ok) virtualDisplayWindowShown.value = false
+            }
         } else if (virtualDisplayWindowShown.value) {
             updateVirtualDisplayWindowBounds()
         }
@@ -275,11 +284,11 @@ internal class AgentRuntimeOverlayHost(
         }
     }
 
-    private fun showVirtualDisplayWindow() {
-        val wm = windowManager ?: return
+    private fun showVirtualDisplayWindow(): Boolean {
+        val wm = windowManager ?: return false
         if (virtualDisplayView != null) {
             updateVirtualDisplayWindowBounds()
-            return
+            return true
         }
         val view = createOverlayComposeView {
             val accent = overlayPhaseAccent(state.value.phase)
@@ -332,10 +341,11 @@ internal class AgentRuntimeOverlayHost(
                 "Agent runtime virtual display addView failed: type=${throwable.safeLogType()}"
             }
             virtualDisplayWindowShown.value = false
-            return
+            return false
         }
         virtualDisplayView = view
         virtualDisplayParams = lp
+        return true
     }
 
     private fun removeVirtualDisplayWindow() {
@@ -716,6 +726,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_MAX_WIDTH_RATIO = 0.96f
         const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 0.7f
         const val VIRTUAL_DISPLAY_MIN_HEIGHT_DP = 180
+        /** 小窗重建冷却，避免失败时每帧重建 ComposeView 卡死主线程。 */
+        const val VIRTUAL_DISPLAY_SHOW_COOLDOWN_MS = 500L
         const val VIRTUAL_DISPLAY_CHROME_DP = 90
         /** 收起为侧边栏时的窄条比例（宽≈默认宽的 1/4，高约占屏高 1/3）。 */
         const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.05f
