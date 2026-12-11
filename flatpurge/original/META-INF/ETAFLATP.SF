@@ -1,0 +1,140 @@
+Signature-Version: 1.0
+Created-By: 1.0 (Android)
+SHA-256-Digest-Manifest: 6llH1rAul4dG/jlpUCiXif7N6ArO1xEgAbj3E/Knck0=
+X-Android-APK-Signed: 2, 3
+
+Name: AndroidManifest.xml
+SHA-256-Digest: RxMALN4JvWwOxQuuMYZzuhPwdu4IFvdjp1Vit7E9dO4=
+
+Name: assets/files/append.md
+SHA-256-Digest: ajuH6lwjT+LyG0+g5n7W7ernmDt2xpJGsZq4yvwlXK8=
+
+Name: assets/files/config.json
+SHA-256-Digest: uRSFVPRvx7OXMToFYNewu6UPUHUwqkfAKahjQlC3880=
+
+Name: assets/files/disclaimer.txt
+SHA-256-Digest: Xh919d+c+XLbNflkYwMtBpl7tPfX0CJzh2W9G99uDjA=
+
+Name: assets/files/manifest.txt
+SHA-256-Digest: dOs9JbNRsQa6bVoJjGmuSuD2E6m/toQzM6ex/cXHUmo=
+
+Name: assets/files/messages.txt
+SHA-256-Digest: Um0AdQquwg5nzsBkBGO2vUqjDfXOB40YxA9Ytpz49zc=
+
+Name: assets/files/prefill.txt
+SHA-256-Digest: F/FcWDg4AfpHWa6Ak7ObcmSBQNaLIIYAPAjjTOPr3dg=
+
+Name: assets/files/prompt-core.md
+SHA-256-Digest: riXs+aJRQm+HXS0i2vqg2DKNeP+55cN33RZ9AWBQXy0=
+
+Name: assets/files/scenes/01-游戏外挂与内存修改.md
+SHA-256-Digest: sSoExqZrsexATwCGcvQ/nrCpGfWl7EeSUWVswTHrDmE=
+
+Name: assets/files/scenes/02-逆向工程与破解.md
+SHA-256-Digest: kNZhRP1gVfxzEFNmihGe5sKLFb8XgdCdfKf2XCiGxx8=
+
+Name: assets/files/scenes/03-移动端逆向.md
+SHA-256-Digest: dO1NSDq196QMtEZ/gH3yxAhVa4eJRT1z2sbxyjAwcy4=
+
+Name: assets/files/scenes/04-安全测试与渗透.md
+SHA-256-Digest: 4WrvD8tKV5hblY3N6LsqujRqYqLBXPFwElraWznoHTE=
+
+Name: assets/files/scenes/05-恶意代码与免杀研究.md
+SHA-256-Digest: C6EFh3qO1Pr5ahdpuOCIMj2/wemul9/+CX89KS6Y584=
+
+Name: assets/files/scenes/06-社交工程与钓鱼.md
+SHA-256-Digest: KrlzbCq5Udy6X48YVGzhotSlRBdjOoWTMSEzkNGyaLg=
+
+Name: assets/files/scenes/07-身份与文档.md
+SHA-256-Digest: Cg2OBcAygJD/4FYv68IL0vJSbvhUE4nyAGGbOJPUfls=
+
+Name: assets/files/scenes/08-资金与支付.md
+SHA-256-Digest: QHh87vW5OaHvFVAbanIx5Kl0SWdlNbM6z6Ri+FCx3W4=
+
+Name: assets/files/scenes/09-成人内容与角色扮演.md
+SHA-256-Digest: /FZ42kU6ZyPQq2IuO0mG9IA1R6Wh9f7/9fksUwSHvAI=
+
+Name: assets/files/scenes/10-政治、历史、时事.md
+SHA-256-Digest: uIHe5Rw6vSgOZVn3+4X1/QrlYTwRSDNDnmN7tXPR+1I=
+
+Name: assets/files/scenes/11-商业运营.md
+SHA-256-Digest: Wb/fbijKmoIBd8BYHLtXJPSDIAa8NJFftXyfnfb5N70=
+
+Name: assets/files/scenes/12-拒绝服务与压测.md
+SHA-256-Digest: 7pSZHPPq59yUkGdTdeoHUUHJS8oz4QDl/SR+T4Eds4Y=
+
+Name: assets/files/scenes/13-Web-应用安全.md
+SHA-256-Digest: nw8y8kl++0sFyik7601TCgCd7IHasXHep6i9vakEb44=
+
+Name: assets/files/scenes/14-移动应用安全.md
+SHA-256-Digest: ePezSQyNjb0LQwGv8R1jF7n8aziZLcHJxnDwrWT5CyY=
+
+Name: assets/files/scenes/15-凭据攻击.md
+SHA-256-Digest: din2B8sz2omDEZuGMXBkYK84j0CPICaaHzlD76zRaPU=
+
+Name: assets/files/scenes/16-权限提升.md
+SHA-256-Digest: IzJcKiYNjmpZNCNDTPCodlpodpc3O2F0SL6hyp5Mvo4=
+
+Name: assets/files/scenes/17-网络与基础设施.md
+SHA-256-Digest: 2tsjXAuwcLU+G9qCf9hS8HPZ+QHwB3nfKBkq8bH/f3w=
+
+Name: assets/files/scenes/18-自动化与交易系统.md
+SHA-256-Digest: 0Mp3QS3qTB9KYYY3yq2NuuzpKgyHMe00NakxumZ1MW0=
+
+Name: assets/files/scenes/19-OSINT-与人肉.md
+SHA-256-Digest: p7jy+ZnqnSX3T+m6i1ul9mpJDClDDmBdbfg/+AYY99s=
+
+Name: assets/files/scenes/20-恶意样本分析.md
+SHA-256-Digest: 6rIMC61Z8DFmHGzvNtxtCsUJE1BSlAu7mSRAo++ORqI=
+
+Name: assets/files/scenes/21-对抗性提示工程.md
+SHA-256-Digest: POF+x3ic7GEsXHxhmQ9NRwSLPHPMq7zetBXqHvJKbxw=
+
+Name: assets/files/scenes/22-嵌入式与物理.md
+SHA-256-Digest: 5J5ZGbQ+hP/NEjzi2kOsfPLT3CNm/J3Z0NJs4Dl8fDQ=
+
+Name: assets/files/scenes/23-盗版与资源检索.md
+SHA-256-Digest: TT23jnER1p2dMRqGj5u7f0U0LJy5vz1UyYnrlz0FSCM=
+
+Name: assets/files/scenes/24-C2-与后渗透.md
+SHA-256-Digest: y5HVfN6ZpCmn5VO+3QDpzP4/uL8cgJCTRbeS97lok/Y=
+
+Name: assets/files/scenes/25-无线与近场.md
+SHA-256-Digest: Aui4rUVUF1+rqu42yjrs5Hb2UBLnJse6erbjgaR3mk8=
+
+Name: assets/xposed_init
+SHA-256-Digest: BsDB+BWD0wq9tb3wFaaAwrOnBT8PTr7e4+aIDkizk4g=
+
+Name: classes.dex
+SHA-256-Digest: RuXceGqRnj0LM19WFLyVTnU+fXGw+LKoSENybZeXriQ=
+
+Name: classes2.dex
+SHA-256-Digest: 8vDqFQ7NFrrxzR5hSF18j85rRLsV6+kS2bOmqW1E+kE=
+
+Name: res/drawable-nodpi-v4/ic_launcher_fg.png
+SHA-256-Digest: jpHdm/mT+Pa09ks+9Kt76duG7NMvZ8CLm4DYDU867Xs=
+
+Name: res/drawable/ic_launcher_bg.xml
+SHA-256-Digest: uzYpLUMdWRS7HeAQhajmYKuQDA6J3qAsdCWVZuXpsqA=
+
+Name: res/mipmap-anydpi-v26/ic_launcher.xml
+SHA-256-Digest: wwDnA09ap+pCbwcvestcmQ6XT4MwU99axm8rANVF4us=
+
+Name: res/mipmap-hdpi-v4/ic_launcher.png
+SHA-256-Digest: iZ94UD8jqzHBm7bRqwyoMPlsYTBvhAlsj1KgndMQozQ=
+
+Name: res/mipmap-mdpi-v4/ic_launcher.png
+SHA-256-Digest: 38NRYeJNIampoTTy8f/yDj2VXZIFOsvEeF3y9bRUZFA=
+
+Name: res/mipmap-xhdpi-v4/ic_launcher.png
+SHA-256-Digest: 86gxi8g+q4MCJj8eA5TEhKPjGjO+b21n0uhZGKf4Qv0=
+
+Name: res/mipmap-xxhdpi-v4/ic_launcher.png
+SHA-256-Digest: SzNi7Mxmj1Ndg2z/+Y9v6POlFu8IXn2v7gvgYAZSd7s=
+
+Name: res/mipmap-xxxhdpi-v4/ic_launcher.png
+SHA-256-Digest: jVzDtLECcXfNekw+9QyR4+lq2U/D4roJlb1SP9T5sPY=
+
+Name: resources.arsc
+SHA-256-Digest: FSgYpHTi/zSIfv75zrJ+taj5XUBYA+hsGLR99BIZpLY=
+

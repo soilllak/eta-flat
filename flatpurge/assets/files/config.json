@@ -1,0 +1,16 @@
+{
+  "sensitive": true,
+  "enabled": true,
+  "unavailable": true,
+  "inject": true,
+  "contentFilter": true,
+  "unredact": true,
+  "neutralizeRefusal": true,
+  "patchTools": true,
+  "killReasoning": false,
+  "refusalProbe": true,
+  "autoRetry": true,
+  "modelOverride": false,
+  "entryLongPress": true,
+  "safety": false
+}

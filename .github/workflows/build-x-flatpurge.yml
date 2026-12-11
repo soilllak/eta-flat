@@ -1,0 +1,115 @@
+name: Eta X + FlatPurge Build
+
+# 一起产出两个包：
+# 1) Eta 的 ".x" 变体（包名 io.github.mangi.eta.x）
+# 2) FlatPurge Xposed 模块（作用域含 io.github.mangi.eta.coexist / io.github.mangi.eta.x）
+# 两者都用同一把发布证书签名，便于在 LSPosed 里直接配对使用。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eta-x-flatpurge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建 Eta .x 与 FlatPurge
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: 配置构建环境
+        uses: ./.github/actions/setup-build
+
+      - name: 还原发布证书
+        env:
+          ETA_RELEASE_KEYSTORE_BASE64: ${{ secrets.ETA_RELEASE_KEYSTORE_BASE64 }}
+          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
+          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
+          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ETA_RELEASE_KEYSTORE_BASE64" || \
+                -z "$ETA_RELEASE_STORE_PASSWORD" || \
+                -z "$ETA_RELEASE_KEY_ALIAS" || \
+                -z "$ETA_RELEASE_KEY_PASSWORD" ]]; then
+            echo "::error::缺少 Release 签名 Secrets，请检查仓库的 Actions Secrets。"
+            exit 1
+          fi
+          printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" \
+            | base64 --decode \
+            > "$RUNNER_TEMP/eta-release.jks"
+
+      - name: 构建 Eta .x 变体
+        env:
+          ETA_RELEASE_STORE_FILE: ${{ runner.temp }}/eta-release.jks
+          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
+          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
+          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
+        run: |
+          metadata_arg=()
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            metadata_arg=("-Peta.buildMetadata=${GITHUB_SHA::7}")
+          fi
+          ./gradlew --no-daemon --no-configuration-cache "${metadata_arg[@]}" \
+            :app:assembleX
+
+      - name: 验证并整理 .x APK
+        id: apk
+        run: |
+          shopt -s nullglob
+          x_apks=(app/build/outputs/apk/x/Eta-v*.apk)
+          apksigner_path="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ ${#x_apks[@]} -ne 1 ]]; then
+            echo "::error::.x APK 数量异常（${#x_apks[@]}）。"
+            ls -la app/build/outputs/apk/ || true
+            exit 1
+          fi
+          "$apksigner_path" verify "${x_apks[0]}"
+          echo "x_path=${x_apks[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: 构建 FlatPurge 模块
+        env:
+          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
+          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
+          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -e
+          # 用官方 apktool 回编译（GitHub runner 为 x86_64，自带可用 aapt2 环境）
+          curl -sSL --retry 3 -o /tmp/apktool.jar \
+            https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          java -jar /tmp/apktool.jar b flatpurge -o "$RUNNER_TEMP/FlatPurge-unsigned.apk"
+
+          ZA="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          AS="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$ZA" -f -p 4 "$RUNNER_TEMP/FlatPurge-unsigned.apk" "$RUNNER_TEMP/FlatPurge-aligned.apk"
+          "$AS" sign \
+            --ks "$RUNNER_TEMP/eta-release.jks" \
+            --ks-pass "pass:$ETA_RELEASE_STORE_PASSWORD" \
+            --ks-key-alias "$ETA_RELEASE_KEY_ALIAS" \
+            --key-pass "pass:$ETA_RELEASE_KEY_PASSWORD" \
+            --out "$RUNNER_TEMP/FlatPurge-${GITHUB_SHA::7}.apk" \
+            "$RUNNER_TEMP/FlatPurge-aligned.apk"
+          "$AS" verify "$RUNNER_TEMP/FlatPurge-${GITHUB_SHA::7}.apk"
+          echo "purge_path=$RUNNER_TEMP/FlatPurge-${GITHUB_SHA::7}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 .x APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          path: ${{ steps.apk.outputs.x_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 上传 FlatPurge 模块
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          path: ${{ steps.apk.outputs.purge_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

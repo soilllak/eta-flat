@@ -124,6 +124,13 @@ android {
             versionNameSuffix = "-coexist" + buildMetadataSuffix
             matchingFallbacks += listOf("release")
         }
+        // 独立 ".x" 变体：包名 io.github.mangi.eta.x，供 FlatPurge 增强模块挂载使用。
+        create("x") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".x"
+            versionNameSuffix = "-x" + buildMetadataSuffix
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {
