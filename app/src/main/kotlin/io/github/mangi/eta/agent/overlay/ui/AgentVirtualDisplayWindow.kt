@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -81,6 +82,10 @@ internal fun AgentVirtualDisplayWindow(
     onClose: () -> Unit,
     onExpand: () -> Unit,
     collapsed: Boolean,
+    /** 贴边吸附态：0 无，-1 左边缘，1 右边缘。 */
+    edgeDockedSide: Int = 0,
+    onUndock: () -> Unit = {},
+    onDragEnd: () -> Unit = {},
     onDrag: (Float, Float) -> Unit,
     onResize: (Float, Float) -> Unit,
     onTapCanvas: (Float, Float, Boolean) -> Unit,
@@ -97,7 +102,15 @@ internal fun AgentVirtualDisplayWindow(
     var resizing by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    if (collapsed) {
+    if (edgeDockedSide != 0) {
+        // ── 贴边吸附态：只露半个小图标，点击/拖离边缘即展开 ──────────────
+        EdgeDockIcon(
+            accent = accent,
+            surfaceStyle = surfaceStyle,
+            side = edgeDockedSide,
+            onUndock = onUndock,
+        )
+    } else if (collapsed) {
         // ── 收起态：右侧竖长条，点任意处展开 ───────────────────────────
         AgentVirtualDisplaySidebarBar(
             accent = accent,
@@ -144,7 +157,11 @@ internal fun AgentVirtualDisplayWindow(
                         1f to Color.Transparent,
                     ),
                 )
-                .draggableTitleBar(onDrag = onDrag, onChangeDragging = { dragging = it })
+                .draggableTitleBar(
+                    onDrag = onDrag,
+                    onChangeDragging = { dragging = it },
+                    onDragEnd = onDragEnd,
+                )
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -304,6 +321,89 @@ internal fun AgentVirtualDisplayWindow(
     }
 }
 
+/**
+ * 贴边吸附态：窗口缩成一个半露屏幕外的小图标（只露一半），
+ * 点击或往屏幕内侧拖动即展开回原窗口。
+ *
+ * [side] -1 表示吸在左边缘（露出右半），1 表示吸在右边缘（露出左半）。
+ */
+@Composable
+private fun EdgeDockIcon(
+    accent: Color,
+    surfaceStyle: AgentOverlaySurfaceStyle,
+    side: Int,
+    onUndock: () -> Unit,
+) {
+    // 窗口宽度即图标宽度的一半在屏幕外；内容填满窗口，露出的那半正好是图标。
+    val alignX = if (side < 0) Alignment.CenterStart else Alignment.CenterEnd
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    var moved = 0f
+                    var last = down.position
+                    var pulledIn = false
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val delta = change.position - last
+                        last = change.position
+                        moved += kotlin.math.abs(delta.x) + kotlin.math.abs(delta.y)
+                        // 朝屏幕内侧（远离所贴边）拖动时立即展开
+                        if (!pulledIn && moved > viewConfiguration.touchSlop) {
+                            val inward = if (side < 0) delta.x > 0 || change.position.x > down.position.x + viewConfiguration.touchSlop
+                            else delta.x < 0 || change.position.x < down.position.x - viewConfiguration.touchSlop
+                            if (inward) {
+                                pulledIn = true
+                                onUndock()
+                            }
+                        }
+                        change.consume()
+                    } while (event.changes.any { it.pressed })
+                    // 轻点（几乎没移动）也展开
+                    if (!pulledIn && moved <= viewConfiguration.touchSlop) onUndock()
+                }
+            },
+        contentAlignment = alignX,
+    ) {
+        // 图标本体：只画露出屏幕的那一半，另一半在屏幕外自然裁剪。
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(
+                    if (side < 0) RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+                    else RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+                )
+                .background(surfaceStyle.stageFrameFill)
+                .border(
+                    width = 0.85.dp,
+                    color = accent.copy(alpha = 0.5f),
+                    shape = if (side < 0) RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+                    else RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            // 竖向三点，暗示"可拉出"
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .size(4.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.85f)),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** 右下角缩放手柄：斜纹三角，触摸区比视觉更大。 */
 @Composable
 private fun ResizeHandle(
@@ -406,10 +506,14 @@ internal fun AgentVirtualDisplaySidebarBar(
 private fun Modifier.draggableTitleBar(
     onDrag: (Float, Float) -> Unit,
     onChangeDragging: (Boolean) -> Unit,
+    onDragEnd: () -> Unit = {},
 ): Modifier = this.pointerInput(Unit) {
     detectDragGestures(
         onDragStart = { onChangeDragging(true) },
-        onDragEnd = { onChangeDragging(false) },
+        onDragEnd = {
+            onChangeDragging(false)
+            onDragEnd()
+        },
         onDragCancel = { onChangeDragging(false) },
         onDrag = { change, dragAmount ->
             change.consume()

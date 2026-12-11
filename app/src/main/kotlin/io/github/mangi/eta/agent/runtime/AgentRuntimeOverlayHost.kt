@@ -103,6 +103,8 @@ internal class AgentRuntimeOverlayHost(
     /** 展开态的位置，收起/展开时用于还原。 */
     private var virtualDisplayExpandedX = 0
     private var virtualDisplayExpandedY = 0
+    /** 贴边吸附态：0 无，-1 左边缘，1 右边缘。 */
+    private val virtualDisplayEdgeDocked = mutableStateOf(0)
     /** Agent 手势穿过超级岛时为 true：窗口不可触摸，岛淡出让路。 */
     private val capsuleYielded = mutableStateOf(false)
     private val restoreCapsule = Runnable { setCapsuleYielded(false) }
@@ -324,6 +326,9 @@ internal class AgentRuntimeOverlayHost(
                 },
                 onExpand = ::expandVirtualDisplayWindow,
                 collapsed = virtualDisplayCollapsed.value,
+                edgeDockedSide = virtualDisplayEdgeDocked.value,
+                onUndock = ::undockVirtualDisplayWindow,
+                onDragEnd = ::settleVirtualDisplayEdgeDock,
                 onDrag = ::dragVirtualDisplayWindow,
                 onResize = ::resizeVirtualDisplayWindow,
                 onTapCanvas = { nx, ny, longPress ->
@@ -354,11 +359,12 @@ internal class AgentRuntimeOverlayHost(
         virtualDisplayParams = null
         virtualDisplayWindowDragged.value = false
         virtualDisplayCollapsed.value = false
+        virtualDisplayEdgeDocked.value = 0
     }
 
     private fun updateVirtualDisplayWindowBounds() {
-        // 收起为侧边栏条期间不按内容刷新尺寸，保持窄条形态。
-        if (virtualDisplayCollapsed.value) return
+        // 收起为侧边栏条 / 贴边吸附期间不按内容刷新尺寸，保持收起形态。
+        if (virtualDisplayCollapsed.value || virtualDisplayEdgeDocked.value != 0) return
         val wm = windowManager ?: return
         val view = virtualDisplayView ?: return
         val lp = virtualDisplayParams ?: return
@@ -382,8 +388,9 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        // 夹在屏幕内，避免拖动（尤其侧边栏上下拖）把窗口移出可视区。
-        val nextX = (lp.x + dx.toInt()).coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
+        // 允许拖到屏幕边缘外一点点：贴边吸附需要 x 能到达 0 或右边界。
+        val edgeOvershoot = dpToPx(VIRTUAL_DISPLAY_EDGE_OVERSHOOT_DP)
+        val nextX = (lp.x + dx.toInt()).coerceIn(-edgeOvershoot, (screenWidth - lp.width + edgeOvershoot))
         val nextY = (lp.y + dy.toInt()).coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
         if (nextX == lp.x && nextY == lp.y) return
         lp.x = nextX
@@ -446,6 +453,7 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
+        virtualDisplayEdgeDocked.value = 0
         // 记住展开态的位置，展开时还原。
         virtualDisplayExpandedX = lp.x
         virtualDisplayExpandedY = lp.y
@@ -461,6 +469,73 @@ internal class AgentRuntimeOverlayHost(
         runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
             AndroidAgentLogger.warnThrottled("runtime_virtual_display_collapse_failed") {
                 "Agent runtime virtual display collapse failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
+    /**
+     * 拖动结束后判断是否贴边：靠近左/右边缘则吸附成半隐藏小图标。
+     * 只有一个边缘的 1/6 厚度内才吸附，避免误触。
+     */
+    private fun settleVirtualDisplayEdgeDock() {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        if (virtualDisplayCollapsed.value) return
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
+        val snapDistance = dpToPx(VIRTUAL_DISPLAY_EDGE_SNAP_DP)
+        val side = when {
+            lp.x <= snapDistance -> -1
+            lp.x + lp.width >= screenWidth - snapDistance -> 1
+            else -> 0
+        }
+        if (side == 0) {
+            if (virtualDisplayEdgeDocked.value != 0) {
+                virtualDisplayEdgeDocked.value = 0
+                updateVirtualDisplayWindowBounds()
+            }
+            return
+        }
+        // 记录展开态位置，供撤销吸附时还原。
+        virtualDisplayExpandedX = if (side < 0) dpToPx(VIRTUAL_DISPLAY_EDGE_INSET_DP) else screenWidth - dpToPx(VIRTUAL_DISPLAY_MINI_WIDTH_DP) - dpToPx(VIRTUAL_DISPLAY_EDGE_INSET_DP)
+        virtualDisplayExpandedY = lp.y
+        virtualDisplayEdgeDocked.value = side
+        val miniWidth = dpToPx(VIRTUAL_DISPLAY_MINI_WIDTH_DP)
+        val miniHeight = dpToPx(VIRTUAL_DISPLAY_MINI_HEIGHT_DP)
+        lp.width = miniWidth
+        lp.height = miniHeight
+        // 贴边时窗口一半探出屏幕外：左侧窗口 x = -宽/2，右侧 x = 屏宽 - 宽/2。
+        lp.x = if (side < 0) -(miniWidth / 2) else screenWidth - (miniWidth / 2)
+        lp.y = lp.y.coerceIn(0, (screenHeight - miniHeight).coerceAtLeast(0))
+        runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_edge_dock_failed") {
+                "Agent runtime virtual display edge dock failed: type=${throwable.safeLogType()}"
+            }
+        }
+    }
+
+    /** 撤销贴边吸附：恢复到吸附前的窗口尺寸与位置。 */
+    private fun undockVirtualDisplayWindow() {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        if (virtualDisplayEdgeDocked.value == 0) return
+        virtualDisplayEdgeDocked.value = 0
+        val (width, height) = virtualDisplayWindowSizePx()
+        lp.width = width
+        lp.height = height
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
+        lp.x = virtualDisplayExpandedX.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+        lp.y = virtualDisplayExpandedY.coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+        runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
+            AndroidAgentLogger.warnThrottled("runtime_virtual_display_undock_failed") {
+                "Agent runtime virtual display undock failed: type=${throwable.safeLogType()}"
             }
         }
     }
@@ -552,7 +627,9 @@ internal class AgentRuntimeOverlayHost(
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                // 贴边吸附时窗口有一半在屏幕外，需要允许超出屏幕边界。
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
