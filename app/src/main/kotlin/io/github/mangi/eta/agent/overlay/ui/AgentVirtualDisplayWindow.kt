@@ -62,7 +62,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *
  * 原本虚拟屏画布内嵌在顶部胶囊的展开面板里；这里把它拆成一个可以自由拖动的
  * 独立悬浮窗，行为对齐 HyperOS / 系统级小窗：
- * - 画布直接贴合窗口内缘，底部操作栏与画布左右对齐，并可拖动窗口。
+ * - 画布直接贴合窗口内缘，底部操作栏与画布左右对齐。
+ * - 画布之外的窗口边框任意位置都可拖动窗口。
  * - 中部画布：与虚拟屏等比例，手指可直接点按/滑动接管，点击光效保留。
  * - 底部操作栏：接管/继续 一键切换。
  */
@@ -115,7 +116,13 @@ internal fun AgentVirtualDisplayWindow(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            // 外留 12.dp 给投影留出绘制空间（窗口本身透明，阴影画在窗口内）。
+            // 画布之外的整个窗口边缘都可拖动；窗口本身透明，阴影画在窗口内。
+            .draggableFrameBorder(
+                onChangeDragging = { dragging = it },
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
+            )
+            // 外留 12.dp 给投影留出绘制空间。
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .shadow(
                 elevation = if (dragging) 20.dp else 14.dp,
@@ -184,12 +191,7 @@ internal fun AgentVirtualDisplayWindow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(32.dp)
-                .padding(horizontal = CanvasInset)
-                .draggableTitleBar(
-                    onDrag = onDrag,
-                    onChangeDragging = { dragging = it },
-                    onDragEnd = onDragEnd,
-                ),
+                .padding(horizontal = CanvasInset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val modeLabel = stringResource(
@@ -436,24 +438,45 @@ internal fun AgentVirtualDisplaySidebarBar(
     }
 }
 
-/** 底部操作栏拖动：位移实时回调给宿主，由宿主更新窗口 LayoutParams。 */
-private fun Modifier.draggableTitleBar(
-    onDrag: (Float, Float) -> Unit,
+/**
+ * 画布之外的窗口边缘拖动：整个边框（含投影留白）都能移动窗口，
+ * 画布本身仍把触摸交给虚拟屏，右下缩放手柄继续优先处理自己的手势。
+ */
+private fun Modifier.draggableFrameBorder(
     onChangeDragging: (Boolean) -> Unit,
-    onDragEnd: () -> Unit = {},
+    onDrag: (Float, Float) -> Unit,
+    onDragEnd: () -> Unit,
 ): Modifier = this.pointerInput(Unit) {
-    detectDragGestures(
-        onDragStart = { onChangeDragging(true) },
-        onDragEnd = {
+    val horizontalInset = (12.dp + CanvasInset).toPx()
+    val bottomBand = (12.dp + 32.dp).toPx()
+    val dragSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val inCanvas = down.position.x > horizontalInset &&
+            down.position.x < size.width - horizontalInset &&
+            down.position.y > horizontalInset &&
+            down.position.y < size.height - bottomBand
+        if (inCanvas) return@awaitEachGesture
+
+        down.consume()
+        onChangeDragging(true)
+        var moved = 0f
+        try {
+            do {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                val delta = change.position - change.previousPosition
+                if (delta.x != 0f || delta.y != 0f) {
+                    moved += kotlin.math.abs(delta.x) + kotlin.math.abs(delta.y)
+                    onDrag(delta.x, delta.y)
+                    change.consume()
+                }
+            } while (event.changes.any { it.pressed })
+        } finally {
             onChangeDragging(false)
-            onDragEnd()
-        },
-        onDragCancel = { onChangeDragging(false) },
-        onDrag = { change, dragAmount ->
-            change.consume()
-            onDrag(dragAmount.x, dragAmount.y)
-        },
-    )
+            if (moved > dragSlop) onDragEnd()
+        }
+    }
 }
 
 /** 画布手势：点按 / 滑动 / 长按，交给宿主换算归一化坐标后注入。 */
