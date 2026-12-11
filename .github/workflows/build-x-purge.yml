@@ -87,6 +87,8 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           path: ${{ steps.apk.outputs.path }}
-          archive: false
+          # 必须走归档模式：archive:false 会把 .apk 当作 zip 目录展开，
+          # 下载回来的内容虽同构但已被重新压缩，APK 签名会失效、装不上。
+          archive: true
           if-no-files-found: error
           retention-days: 14
