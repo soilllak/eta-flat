@@ -769,26 +769,27 @@ internal class AgentRuntimeOverlayHost(
         val minHeight = dpToPx(VIRTUAL_DISPLAY_MIN_HEIGHT_DP)
         val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
 
-        // 用户手动缩放过的尺寸优先，避免横竖屏切换后被重置。
-        // 但过于细长的历史尺寸（旧版本严格贴画面比例算出来的）不再沿用，改为走默认方正尺寸。
+        // 用户手动缩放过的尺寸优先（宽高自由），横竖屏切换后保留。
         if (virtualDisplayUserWidthPx > 0 && virtualDisplayUserHeightPx > 0) {
-            val ratio = virtualDisplayUserHeightPx.toFloat() / virtualDisplayUserWidthPx.toFloat()
-            if (ratio <= VIRTUAL_DISPLAY_MAX_USER_ASPECT) {
-                return virtualDisplayUserWidthPx.coerceIn(minWidth, maxWidth) to
-                    virtualDisplayUserHeightPx.coerceIn(minHeight, maxHeight)
-            }
+            return virtualDisplayUserWidthPx.coerceIn(minWidth, maxWidth) to
+                virtualDisplayUserHeightPx.coerceIn(minHeight, maxHeight)
         }
 
-        // 默认尺寸：不再严格贴合虚拟屏画面比例（竖屏画面会算出很细长的窗口），
-        // 改为一个更方正的默认窗口，画面用 Fit 居中显示。
-        var width = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
-        // 高度取「按画面比例算」与「屏高上限比例」的较小值，避免窗口过于细长。
-        val heightByAspect = ((width / aspect).toInt() + chromePx)
-        val defaultMaxHeight = (screenHeight * VIRTUAL_DISPLAY_DEFAULT_MAX_HEIGHT_RATIO).toInt()
-        var height = minOf(heightByAspect, defaultMaxHeight)
-        width = width.coerceIn(minWidth, maxWidth)
-        height = height.coerceIn(minHeight, maxHeight)
-        return width to height
+        // 默认尺寸：严格按虚拟屏画面比例算，保证画面填满边框且不变形。
+        // 以「屏宽 70%」为基准宽，若由此推得的高度超过屏高上限，则改为按可用高度反推宽度。
+        val targetWidth = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
+        val canvasHeightByWidth = (targetWidth / aspect).toInt()
+        val heightLimit = minOf(maxHeight, (screenHeight * VIRTUAL_DISPLAY_DEFAULT_MAX_HEIGHT_RATIO).toInt())
+        val canvasHeightLimit = (heightLimit - chromePx).coerceAtLeast(dpToPx(120))
+        return if (canvasHeightByWidth <= canvasHeightLimit) {
+            targetWidth.coerceIn(minWidth, maxWidth) to
+                (canvasHeightByWidth + chromePx).coerceIn(minHeight, maxHeight)
+        } else {
+            // 高度放不下（横屏或超长画面）：以可用高度为准反推宽度，保持画面比例不变形。
+            val width = (canvasHeightLimit * aspect).toInt().coerceIn(minWidth, maxWidth)
+            val height = (canvasHeightLimit + chromePx).coerceIn(minHeight, maxHeight)
+            width to height
+        }
     }
 
     private fun resultCardLayoutParams(): WindowManager.LayoutParams =

@@ -240,7 +240,7 @@ internal fun AgentVirtualDisplayWindow(
                     contentDescription = snapshot.appName.ifBlank {
                         stringResource(R.string.overlay_virtual_canvas_auto)
                     },
-                    contentScale = ContentScale.Fit,
+                    contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {

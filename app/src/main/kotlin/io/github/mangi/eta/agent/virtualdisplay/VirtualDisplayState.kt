@@ -57,7 +57,8 @@ internal data class VirtualDisplaySnapshot(
 ) {
     val aspectRatio: Float
         get() = if (width > 0 && height > 0) {
-            (width.toFloat() / height.toFloat()).coerceIn(0.38f, 0.75f)
+            // 不做纵向夹取：横屏虚拟屏的宽高比会 >1，钳死会把画面比例算错。
+            (width.toFloat() / height.toFloat()).coerceIn(0.20f, 5f)
         } else {
             9f / 19.5f
         }
