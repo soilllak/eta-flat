@@ -810,6 +810,12 @@ internal class AgentRuntimeOverlayHost(
         /** 收起为侧边栏时的窄条比例（宽≈默认宽的 1/4，高约占屏高 1/3）。 */
         const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.05f
         const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.16f
+        /** 贴边吸附判定距离、迷你图标尺寸、贴边内缩、拖动探出量。 */
+        const val VIRTUAL_DISPLAY_EDGE_SNAP_DP = 24
+        const val VIRTUAL_DISPLAY_MINI_WIDTH_DP = 44
+        const val VIRTUAL_DISPLAY_MINI_HEIGHT_DP = 96
+        const val VIRTUAL_DISPLAY_EDGE_INSET_DP = 12
+        const val VIRTUAL_DISPLAY_EDGE_OVERSHOOT_DP = 8
 
         /** 注入点击只是一个点，目标控件常贴着岛边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8
