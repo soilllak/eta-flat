@@ -105,6 +105,10 @@ internal class AgentRuntimeOverlayHost(
     private var virtualDisplayExpandedY = 0
     /** 贴边吸附态：0 无，-1 左边缘，1 右边缘。 */
     private val virtualDisplayEdgeDocked = mutableStateOf(0)
+    /** 上一次已知的屏幕尺寸，用于识别横竖屏切换并重排窗口。 */
+    private var lastScreenWidthPx = 0
+    private var lastScreenHeightPx = 0
+    private var displayListener: DisplayManager.DisplayListener? = null
     /** Agent 手势穿过超级岛时为 true：窗口不可触摸，岛淡出让路。 */
     private val capsuleYielded = mutableStateOf(false)
     private val restoreCapsule = Runnable { setCapsuleYielded(false) }
@@ -231,6 +235,9 @@ internal class AgentRuntimeOverlayHost(
         }
         glowView = glow
         glowParams = glowLp
+
+        // 监听屏幕尺寸变化（横竖屏切换），重排虚拟屏小窗，避免贴边态跑到屏外或展开态错位。
+        ensureDisplayListener()
 
         // 顶部视觉位改由系统通知（HyperOS 超级岛 / Android 16 Live Update）承担，
         // 不再创建自绘的顶部状态胶囊/超级岛浮窗，避免与系统岛重复出现。
@@ -667,27 +674,120 @@ internal class AgentRuntimeOverlayHost(
      * 小窗尺寸：默认宽 62% 屏宽、高按虚拟屏比例算初值；
      * 用户拖过缩放手柄后宽高各自独立生效，不再互相绑定比例。
      */
+    /** 注册屏幕尺寸监听（横竖屏切换时重排窗口）。 */
+    private fun ensureDisplayListener() {
+        if (displayListener != null) return
+        val dm = overlayContext().getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.currentWindowMetrics
+        lastScreenWidthPx = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        lastScreenHeightPx = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                // 尺寸真正变化时才处理（旋转会触发这里，亮度变化也会，需要过滤）。
+                val m = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+                    ?.currentWindowMetrics ?: return
+                val w = m.bounds.width()
+                val h = m.bounds.height()
+                if (w == lastScreenWidthPx && h == lastScreenHeightPx) return
+                lastScreenWidthPx = w
+                lastScreenHeightPx = h
+                mainHandler.removeCallbacks(relayoutAfterRotation)
+                mainHandler.postDelayed(relayoutAfterRotation, ROTATION_RELAYOUT_DELAY_MS)
+            }
+        }
+        runCatching { dm.registerDisplayListener(listener, mainHandler) }
+        displayListener = listener
+    }
+
+    private val relayoutAfterRotation = Runnable { relayoutVirtualDisplay() }
+
+    /**
+     * 横竖屏切换后重排窗口：
+     * - 贴边吸附态：按新屏宽重新贴边（否则会跑到屏外或停在屏幕中间）。
+     * - 展开 / 侧边栏态：按新屏宽高重新计算尺寸，并把位置夹回屏幕内。
+     */
+    private fun relayoutVirtualDisplay() {
+        val wm = windowManager ?: return
+        val view = virtualDisplayView ?: return
+        val lp = virtualDisplayParams ?: return
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics ?: return
+        val screenWidth = metrics.bounds.width()
+        val screenHeight = metrics.bounds.height()
+        when {
+            virtualDisplayEdgeDocked.value != 0 -> {
+                val side = virtualDisplayEdgeDocked.value
+                val miniWidth = dpToPx(VIRTUAL_DISPLAY_MINI_WIDTH_DP)
+                val miniHeight = dpToPx(VIRTUAL_DISPLAY_MINI_HEIGHT_DP)
+                lp.width = miniWidth
+                lp.height = miniHeight
+                lp.x = if (side < 0) -(miniWidth / 2) else screenWidth - (miniWidth / 2)
+                lp.y = lp.y.coerceIn(0, (screenHeight - miniHeight).coerceAtLeast(0))
+                runCatching { wm.updateViewLayout(view, lp) }
+            }
+            virtualDisplayCollapsed.value -> {
+                val barWidth = (screenWidth * VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO).toInt()
+                val barHeight = (screenHeight * VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO).toInt()
+                lp.width = barWidth
+                lp.height = barHeight
+                lp.x = screenWidth - barWidth - dpToPx(6)
+                lp.y = ((screenHeight - barHeight) / 2)
+                runCatching { wm.updateViewLayout(view, lp) }
+            }
+            else -> {
+                val (width, height) = virtualDisplayWindowSizePx()
+                lp.width = width
+                lp.height = height
+                lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+                lp.y = lp.y.coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+                runCatching { wm.updateViewLayout(view, lp) }
+            }
+        }
+    }
+
+    /** 注销屏幕尺寸监听。 */
+    private fun releaseDisplayListener() {
+        val dm = overlayContext().getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager ?: return
+        displayListener?.let { runCatching { dm.unregisterDisplayListener(it) } }
+        displayListener = null
+        mainHandler.removeCallbacks(relayoutAfterRotation)
+    }
+
     private fun virtualDisplayWindowSizePx(): Pair<Int, Int> {
         val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        val defaultWidth = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
-        // 默认高度：由默认宽按虚拟屏比例推一次，作为初始值。
         val aspect = virtualDisplayState.value.aspectRatio.takeIf { it > 0.1f } ?: (1080f / 2400f)
         val chromePx = dpToPx(VIRTUAL_DISPLAY_CHROME_DP)
-        val defaultHeight = ((defaultWidth / aspect).toInt() + chromePx)
 
         val minWidth = (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt()
         val maxWidth = (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt()
         val minHeight = dpToPx(VIRTUAL_DISPLAY_MIN_HEIGHT_DP)
         val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
 
-        // 宽、高分别决定：用户值优先，否则用默认值，各自夹区间。
-        val width = (if (virtualDisplayUserWidthPx > 0) virtualDisplayUserWidthPx else defaultWidth)
-            .coerceIn(minWidth, maxWidth)
-        val height = (if (virtualDisplayUserHeightPx > 0) virtualDisplayUserHeightPx else defaultHeight)
-            .coerceIn(minHeight, maxHeight)
+        // 用户手动缩放过的尺寸优先，避免横竖屏切换后被重置。
+        if (virtualDisplayUserWidthPx > 0 && virtualDisplayUserHeightPx > 0) {
+            return virtualDisplayUserWidthPx.coerceIn(minWidth, maxWidth) to
+                virtualDisplayUserHeightPx.coerceIn(minHeight, maxHeight)
+        }
+
+        // 默认尺寸：按屏幕方向自适应，保持画面比例不失真。
+        // 先按屏宽比例取宽度；若由此推得的高度超出可用高度，则改为「按高度反推宽度」。
+        var width = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
+        var height = ((width / aspect).toInt() + chromePx)
+        val availableHeight = maxHeight
+        if (height > availableHeight) {
+            // 高度放不下：以高度为准，反推能放下且不变形的宽度。
+            val canvasHeight = (availableHeight - chromePx).coerceAtLeast(dpToPx(120))
+            width = (canvasHeight * aspect).toInt()
+            height = availableHeight
+        }
+        width = width.coerceIn(minWidth, maxWidth)
+        height = height.coerceIn(minHeight, maxHeight)
         return width to height
     }
 
@@ -734,6 +834,7 @@ internal class AgentRuntimeOverlayHost(
     }
 
     fun removeAllWindows() {
+        releaseDisplayListener()
         mainHandler.removeCallbacks(restoreCapsule)
         capsuleYielded.value = false
         islandView?.keepScreenOn = false
@@ -837,9 +938,11 @@ internal class AgentRuntimeOverlayHost(
         /** 贴边触发的横向范围：屏幕两侧各占屏宽的比例（越大越容易触发）。 */
         const val VIRTUAL_DISPLAY_EDGE_TRIGGER_RATIO = 0.30f
         const val VIRTUAL_DISPLAY_MINI_WIDTH_DP = 40
-        const val VIRTUAL_DISPLAY_MINI_HEIGHT_DP = 40
+        const val VIRTUAL_DISPLAY_MINI_HEIGHT_DP = 80
         const val VIRTUAL_DISPLAY_EDGE_INSET_DP = 12
         const val VIRTUAL_DISPLAY_EDGE_OVERSHOOT_DP = 8
+        /** 旋转后等待窗口度量稳定再重排。 */
+        const val ROTATION_RELAYOUT_DELAY_MS = 200L
 
         /** 注入点击只是一个点，目标控件常贴着岛边缘，判定范围向外多留一点。 */
         const val CAPSULE_CLEARANCE_SLOP_DP = 8
