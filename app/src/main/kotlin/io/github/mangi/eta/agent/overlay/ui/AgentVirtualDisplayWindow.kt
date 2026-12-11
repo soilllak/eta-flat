@@ -38,8 +38,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -107,11 +109,26 @@ internal fun AgentVirtualDisplayWindow(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            // 外留 12.dp 给投影留出绘制空间（窗口本身透明，阴影画在窗口内）。
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .shadow(
+                elevation = if (dragging) 20.dp else 14.dp,
+                shape = frameShape,
+                ambientColor = Color.Black.copy(alpha = 0.30f),
+                spotColor = Color.Black.copy(alpha = 0.42f),
+            )
             .clip(frameShape)
             .background(surfaceStyle.stageFrameFill)
+            // 顶部玻璃反光：只是薄薄一层渐变，不影响内容可读性。
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = if (surfaceStyle.isDark) 0.06f else 0.30f),
+                    0.18f to Color.Transparent,
+                ),
+                frameShape,
+            )
             .border(
-                width = if (dragging) 1.05.dp else 0.75.dp,
+                width = if (dragging) 1.2.dp else 0.85.dp,
                 color = if (dragging) accent.copy(alpha = 0.55f) else borderColor,
                 shape = frameShape,
             ),
@@ -121,7 +138,12 @@ internal fun AgentVirtualDisplayWindow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(34.dp)
-                .background(Color.Black.copy(alpha = if (surfaceStyle.isDark) 0.18f else 0.05f))
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (surfaceStyle.isDark) 0.05f else 0.16f),
+                        1f to Color.Transparent,
+                    ),
+                )
                 .draggableTitleBar(onDrag = onDrag, onChangeDragging = { dragging = it })
                 .padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -594,6 +616,6 @@ private fun WindowTouchEffectOverlay(
     }
 }
 
-private val WindowFrameCorner = 22.dp
-private val WindowCanvasCorner = 16.dp
+private val WindowFrameCorner = 26.dp
+private val WindowCanvasCorner = 18.dp
 private val CanvasInset = 6.dp

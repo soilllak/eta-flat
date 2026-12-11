@@ -728,7 +728,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_MIN_HEIGHT_DP = 180
         /** 小窗重建冷却，避免失败时每帧重建 ComposeView 卡死主线程。 */
         const val VIRTUAL_DISPLAY_SHOW_COOLDOWN_MS = 500L
-        const val VIRTUAL_DISPLAY_CHROME_DP = 90
+        /** 标题栏 34 + 底栏 32 + 内边距 + 外投影留白(上下各 12) 的总高。 */
+        const val VIRTUAL_DISPLAY_CHROME_DP = 114
         /** 收起为侧边栏时的窄条比例（宽≈默认宽的 1/4，高约占屏高 1/3）。 */
         const val VIRTUAL_DISPLAY_SIDEBAR_WIDTH_RATIO = 0.05f
         const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.16f

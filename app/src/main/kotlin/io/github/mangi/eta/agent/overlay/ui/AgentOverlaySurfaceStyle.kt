@@ -92,8 +92,9 @@ internal fun resolveAgentOverlaySurfaceStyle(
         resultCardFill = resultCardFill,
         resultCardBorderBrush = capsuleBorderBrush,
         resultCardShadowElevation = 12.dp,
-        stageFrameFill = if (isDark) Color(0xCC0D1016) else Color(0x1411141A),
-        stageFrameBorder = if (isDark) Color(0x28FFFFFF) else Color(0x1A000000),
+        // 小窗主体：偏通透的磨砂玻璃，让桌面壁纸透过来一点，形成悬浮感。
+        stageFrameFill = if (isDark) Color(0xB80F1218) else Color(0x1F15181F),
+        stageFrameBorder = if (isDark) Color(0x33FFFFFF) else Color(0x24000000),
     )
 }
 
