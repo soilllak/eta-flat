@@ -770,22 +770,22 @@ internal class AgentRuntimeOverlayHost(
         val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
 
         // 用户手动缩放过的尺寸优先，避免横竖屏切换后被重置。
+        // 但过于细长的历史尺寸（旧版本严格贴画面比例算出来的）不再沿用，改为走默认方正尺寸。
         if (virtualDisplayUserWidthPx > 0 && virtualDisplayUserHeightPx > 0) {
-            return virtualDisplayUserWidthPx.coerceIn(minWidth, maxWidth) to
-                virtualDisplayUserHeightPx.coerceIn(minHeight, maxHeight)
+            val ratio = virtualDisplayUserHeightPx.toFloat() / virtualDisplayUserWidthPx.toFloat()
+            if (ratio <= VIRTUAL_DISPLAY_MAX_USER_ASPECT) {
+                return virtualDisplayUserWidthPx.coerceIn(minWidth, maxWidth) to
+                    virtualDisplayUserHeightPx.coerceIn(minHeight, maxHeight)
+            }
         }
 
-        // 默认尺寸：按屏幕方向自适应，保持画面比例不失真。
-        // 先按屏宽比例取宽度；若由此推得的高度超出可用高度，则改为「按高度反推宽度」。
+        // 默认尺寸：不再严格贴合虚拟屏画面比例（竖屏画面会算出很细长的窗口），
+        // 改为一个更方正的默认窗口，画面用 Fit 居中显示。
         var width = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
-        var height = ((width / aspect).toInt() + chromePx)
-        val availableHeight = maxHeight
-        if (height > availableHeight) {
-            // 高度放不下：以高度为准，反推能放下且不变形的宽度。
-            val canvasHeight = (availableHeight - chromePx).coerceAtLeast(dpToPx(120))
-            width = (canvasHeight * aspect).toInt()
-            height = availableHeight
-        }
+        // 高度取「按画面比例算」与「屏高上限比例」的较小值，避免窗口过于细长。
+        val heightByAspect = ((width / aspect).toInt() + chromePx)
+        val defaultMaxHeight = (screenHeight * VIRTUAL_DISPLAY_DEFAULT_MAX_HEIGHT_RATIO).toInt()
+        var height = minOf(heightByAspect, defaultMaxHeight)
         width = width.coerceIn(minWidth, maxWidth)
         height = height.coerceIn(minHeight, maxHeight)
         return width to height
@@ -921,7 +921,11 @@ internal class AgentRuntimeOverlayHost(
 
 
         /** 独立虚拟屏小窗：默认宽度占屏宽比例、缩放手柄的尺寸区间、最大高度占屏高比例、标题栏+底栏总高。 */
-        const val VIRTUAL_DISPLAY_WIDTH_RATIO = 0.62f
+        const val VIRTUAL_DISPLAY_WIDTH_RATIO = 0.70f
+        /** 默认窗口高度不超过屏高的该比例，避免竖屏画面把窗口拉得过于细长。 */
+        const val VIRTUAL_DISPLAY_DEFAULT_MAX_HEIGHT_RATIO = 0.55f
+        /** 手动尺寸允许的最大高宽比；超过视为旧版遗留的细长尺寸，改用默认值。 */
+        const val VIRTUAL_DISPLAY_MAX_USER_ASPECT = 1.75f
         const val VIRTUAL_DISPLAY_MIN_WIDTH_RATIO = 0.42f
         const val VIRTUAL_DISPLAY_MAX_WIDTH_RATIO = 0.96f
         const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 0.7f
