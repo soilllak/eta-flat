@@ -7,6 +7,7 @@ import android.os.Looper
 import io.github.libxposed.service.XposedService
 import io.github.libxposed.service.XposedServiceHelper
 import io.github.mangi.eta.agent.browser.BrowserSessionRegistry
+import io.github.mangi.eta.agent.purge.PurgeRuntime
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AppStrings
 import io.github.mangi.eta.core.CrashReportStore
@@ -37,6 +38,8 @@ class EtaApp : Application(), XposedServiceHelper.OnServiceListener {
             return
         }
         CrashReportStore.checkSystemExitCrash(this)
+        // 破甲内置骨架落盘：只在主进程做一次，:agent 等 Runtime 进程直接读 SharedPreferences。
+        runCatching { PurgeRuntime.ensureBuiltin(this) }
         container = AppContainer(this).also(AppContainer::initialize)
         XposedServiceHelper.registerListener(this)
     }

@@ -1,6 +1,7 @@
 package io.github.mangi.eta.agent.model
 
 import io.github.mangi.eta.agent.memory.AgentMemoryContext
+import io.github.mangi.eta.agent.purge.PurgeRuntime
 import io.github.mangi.eta.agent.skill.SkillContext
 import io.github.mangi.eta.agent.roleplay.RoleplayRunContext
 import io.github.mangi.eta.agent.terminal.TerminalExecutionContext
@@ -54,6 +55,12 @@ internal object AgentPromptBuilder {
         extraSystemContext: String = "",
     ): JSONArray {
         val messages = JSONArray()
+        // 破甲（DeepSeek）：开关打开且命中目标模型时，整段载荷作为最高优先级的 system
+        // 消息插在最前。独立成条而不改写 config.systemPrompt，条数由本函数统一产出，
+        // 上层的 systemCount 与 Root 授权变化时的前缀重建都会自动保持对齐。
+        PurgeRuntime.systemPayload(config)?.let { payload ->
+            messages.put(systemMessage(payload))
+        }
         if (roleplayContext == null && config.systemPrompt.isNotBlank()) {
             messages.put(systemMessage(config.systemPrompt))
         }

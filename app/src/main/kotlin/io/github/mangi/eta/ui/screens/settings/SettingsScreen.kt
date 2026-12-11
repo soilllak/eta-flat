@@ -112,6 +112,7 @@ import io.github.mangi.eta.EtaApp
 import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.accessibility.AccessibilityProtectionClient
 import io.github.mangi.eta.agent.accessibility.AgentAccessibilityService
+import io.github.mangi.eta.agent.purge.PurgeRuntime
 import io.github.mangi.eta.agent.voice.AssistantRoleHelper
 import io.github.mangi.eta.config.PowerAssistantTarget
 import io.github.mangi.eta.config.Prefs
@@ -859,6 +860,7 @@ private fun SettingsPageContent(
     val scheduledTasksTitle = stringResource(R.string.route_scheduled_tasks)
     val toolsListTitle = stringResource(R.string.settings_tools_list)
     val webToolsTitle = stringResource(R.string.web_tools_settings_title)
+    val purgeTitle = "破甲（DeepSeek）"
     val imageGenTitle = stringResource(R.string.image_gen_settings_title)
     val virtualDisplayTitle = stringResource(R.string.settings_virtual_display_title)
     val linuxEnvTitle = stringResource(R.string.ui_linux_tool_environment_314d22)
@@ -1055,6 +1057,18 @@ private fun SettingsPageContent(
                             title = webToolsTitle,
                             startAction = { SettingsIcon(Icons.Rounded.TravelExplore) },
                             onClick = { onNavigate(AppRoute.WebToolsSettings) },
+                        )
+                    }
+                    SettingsRowSpec(listOf(purgeTitle)) {
+                        ArrowPreference(
+                            title = purgeTitle,
+                            summary = if (PurgeRuntime.settings(agentPrefs).enabled) {
+                                "已启用 · 每轮请求注入破甲提示词"
+                            } else {
+                                "关闭 · 不修改请求体"
+                            },
+                            startAction = { SettingsIcon(Icons.Rounded.Security) },
+                            onClick = { onNavigate(AppRoute.PurgeSettings) },
                         )
                     },
                     SettingsRowSpec(listOf(imageGenTitle)) {

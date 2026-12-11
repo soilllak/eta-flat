@@ -21,6 +21,10 @@ sealed interface AppRoute : NavKey {
     @Serializable
     data object WebToolsSettings : AppRoute
 
+    /** 破甲（DeepSeek）设置页。 */
+    @Serializable
+    data object PurgeSettings : AppRoute
+
     @Serializable
     data object ImageGenSettings : AppRoute
 

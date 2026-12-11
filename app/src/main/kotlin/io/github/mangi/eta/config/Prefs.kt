@@ -55,6 +55,18 @@ internal object Prefs {
         const val AGENT_VIRTUAL_DISPLAY_WINDOW_WIDTH = "agent_virtual_display_window_width"
         const val AGENT_VIRTUAL_DISPLAY_WINDOW_HEIGHT = "agent_virtual_display_window_height"
 
+        /** 破甲（DeepSeek）总配置 JSON，见 [io.github.mangi.eta.data.model.PurgeSettings]。 */
+        const val PURGE_SETTINGS_JSON = "purge_settings_json"
+
+        /** 内置提示词骨架（assets/purge/prompt-core.md 的预渲染结果）。 */
+        const val PURGE_BUILTIN_CORE = "purge_builtin_core"
+
+        /** 内置场景库（assets/purge/scenes/*.md 的预渲染结果）。 */
+        const val PURGE_BUILTIN_SCENES = "purge_builtin_scenes"
+
+        /** 内置追加提示词（assets/purge/append.md）。 */
+        const val PURGE_BUILTIN_APPEND = "purge_builtin_append"
+
         /** 全部布尔开关及其默认值。 */
         val BOOLEAN_DEFAULTS: Map<String, Boolean> = mapOf(
             POWER_KEY_TAKEOVER to false,
