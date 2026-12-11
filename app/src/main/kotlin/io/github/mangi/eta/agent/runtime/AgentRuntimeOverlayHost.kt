@@ -429,11 +429,11 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        val minWidth = (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt()
+        val minWidth = dpToPx(VIRTUAL_DISPLAY_ABS_MIN_WIDTH_DP)
         val maxWidth = (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt()
-        val minHeight = dpToPx(VIRTUAL_DISPLAY_MIN_HEIGHT_DP)
+        val minHeight = dpToPx(VIRTUAL_DISPLAY_ABS_MIN_HEIGHT_DP)
         val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
-        // 宽、高分别用「当前尺寸 + 本次增量」，各自夹到合法区间，互不影响。
+        // 宽、高分别用「当前尺寸 + 本次增量」，各自夹到合法区间，互不影响（允许任意长宽比）。
         val width = (lp.width + dx.toInt()).coerceIn(minWidth, maxWidth)
         val height = (lp.height + dy.toInt()).coerceIn(minHeight, maxHeight)
         virtualDisplayUserWidthPx = width
@@ -713,6 +713,11 @@ internal class AgentRuntimeOverlayHost(
         val wm = windowManager ?: return
         val view = virtualDisplayView ?: return
         val lp = virtualDisplayParams ?: return
+        // 横竖屏切换后，之前记住的手动尺寸是「旧方向」的，直接沿用会一直保持被拉伸的形状；
+        // 这里清掉，让窗口按新屏幕重新计算默认尺寸。
+        virtualDisplayUserWidthPx = 0
+        virtualDisplayUserHeightPx = 0
+        persistVirtualDisplaySize(0, 0)
         val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
             ?.currentWindowMetrics ?: return
         val screenWidth = metrics.bounds.width()
@@ -756,40 +761,56 @@ internal class AgentRuntimeOverlayHost(
         mainHandler.removeCallbacks(relayoutAfterRotation)
     }
 
+    /**
+     * 小窗尺寸：严格按虚拟屏画面比例计算，保证画面填满边框（FillBounds）且不拉伸。
+     *
+     * 关键：不再对宽/高做独立的 min/max 夹取——那样会把按比例算出的尺寸强行撑大或压缩，
+     * 使窗口比例与画面比例不一致，FillBounds 就会把画面拉变形。
+     * 只保留一个整体约束：不超过屏幕可用区域。
+     */
     private fun virtualDisplayWindowSizePx(): Pair<Int, Int> {
         val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
         val aspect = virtualDisplayState.value.aspectRatio.takeIf { it > 0.1f } ?: (1080f / 2400f)
-        val chromePx = dpToPx(VIRTUAL_DISPLAY_CHROME_DP)
+        val chromePx = dpToPx(VIRTUAL_DISPLAY_CHROME_DP).toFloat()
 
-        val minWidth = (screenWidth * VIRTUAL_DISPLAY_MIN_WIDTH_RATIO).toInt()
-        val maxWidth = (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO).toInt()
-        val minHeight = dpToPx(VIRTUAL_DISPLAY_MIN_HEIGHT_DP)
-        val maxHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO).toInt()
+        // 可用画布区域上限（相对屏幕），留边避免贴满。
+        val maxCanvasWidth = (screenWidth * VIRTUAL_DISPLAY_MAX_WIDTH_RATIO)
+        val maxCanvasHeight = (screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO - chromePx)
+            .coerceAtLeast(screenHeight * 0.2f)
 
-        // 用户手动缩放过的尺寸优先（宽高自由），横竖屏切换后保留。
+        // 以「屏宽 × 基准比例」为起点，按画面比例推高度。
+        var canvasWidth = screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO
+        var canvasHeight = canvasWidth / aspect
+
+        // 超出可用高度 → 以高度为准反推宽度（保持比例）。
+        if (canvasHeight > maxCanvasHeight) {
+            canvasHeight = maxCanvasHeight
+            canvasWidth = canvasHeight * aspect
+        }
+        // 超出可用宽度 → 以宽度为准反推高度（保持比例）。
+        if (canvasWidth > maxCanvasWidth) {
+            canvasWidth = maxCanvasWidth
+            canvasHeight = canvasWidth / aspect
+        }
+
+        // 手动缩放过的尺寸：仅当「比例与当前画面比例接近」时才沿用，
+        // 否则视为旧方向/旧画面留下的错误尺寸，忽略并回到按比例计算。
         if (virtualDisplayUserWidthPx > 0 && virtualDisplayUserHeightPx > 0) {
-            return virtualDisplayUserWidthPx.coerceIn(minWidth, maxWidth) to
-                virtualDisplayUserHeightPx.coerceIn(minHeight, maxHeight)
+            val userCanvasHeight = (virtualDisplayUserHeightPx - chromePx).coerceAtLeast(1f)
+            val userAspect = virtualDisplayUserWidthPx / userCanvasHeight
+            val aspectDelta = kotlin.math.abs(userAspect - aspect) / aspect
+            if (aspectDelta <= VIRTUAL_DISPLAY_USER_ASPECT_TOLERANCE) {
+                val safeHeight = (virtualDisplayUserHeightPx.toFloat())
+                    .coerceAtMost(screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO)
+                val safeWidth = (safeHeight - chromePx).coerceAtLeast(1f) * aspect
+                return safeWidth.toInt() to safeHeight.toInt()
+            }
         }
 
-        // 默认尺寸：严格按虚拟屏画面比例算，保证画面填满边框且不变形。
-        // 以「屏宽 70%」为基准宽，若由此推得的高度超过屏高上限，则改为按可用高度反推宽度。
-        val targetWidth = (screenWidth * VIRTUAL_DISPLAY_WIDTH_RATIO).toInt()
-        val canvasHeightByWidth = (targetWidth / aspect).toInt()
-        val heightLimit = minOf(maxHeight, (screenHeight * VIRTUAL_DISPLAY_DEFAULT_MAX_HEIGHT_RATIO).toInt())
-        val canvasHeightLimit = (heightLimit - chromePx).coerceAtLeast(dpToPx(120))
-        return if (canvasHeightByWidth <= canvasHeightLimit) {
-            targetWidth.coerceIn(minWidth, maxWidth) to
-                (canvasHeightByWidth + chromePx).coerceIn(minHeight, maxHeight)
-        } else {
-            // 高度放不下（横屏或超长画面）：以可用高度为准反推宽度，保持画面比例不变形。
-            val width = (canvasHeightLimit * aspect).toInt().coerceIn(minWidth, maxWidth)
-            val height = (canvasHeightLimit + chromePx).coerceIn(minHeight, maxHeight)
-            width to height
-        }
+        return canvasWidth.toInt() to (canvasHeight + chromePx).toInt()
     }
 
     private fun resultCardLayoutParams(): WindowManager.LayoutParams =
@@ -927,10 +948,13 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_DEFAULT_MAX_HEIGHT_RATIO = 0.55f
         /** 手动尺寸允许的最大高宽比；超过视为旧版遗留的细长尺寸，改用默认值。 */
         const val VIRTUAL_DISPLAY_MAX_USER_ASPECT = 1.75f
-        const val VIRTUAL_DISPLAY_MIN_WIDTH_RATIO = 0.42f
         const val VIRTUAL_DISPLAY_MAX_WIDTH_RATIO = 0.96f
-        const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 0.7f
-        const val VIRTUAL_DISPLAY_MIN_HEIGHT_DP = 180
+        const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 0.82f
+        /** 手动尺寸允许的画面比例偏差（相对值）；超出即视为错误尺寸并回退按比例计算。 */
+        const val VIRTUAL_DISPLAY_USER_ASPECT_TOLERANCE = 0.12f
+        /** 手动缩放允许的最小窗口尺寸（绝对值，不随屏幕比例变化）。 */
+        const val VIRTUAL_DISPLAY_ABS_MIN_WIDTH_DP = 120
+        const val VIRTUAL_DISPLAY_ABS_MIN_HEIGHT_DP = 160
         /** 小窗重建冷却，避免失败时每帧重建 ComposeView 卡死主线程。 */
         const val VIRTUAL_DISPLAY_SHOW_COOLDOWN_MS = 500L
         /** 标题栏 34 + 底栏 32 + 内边距 + 外投影留白(上下各 12) 的总高。 */
