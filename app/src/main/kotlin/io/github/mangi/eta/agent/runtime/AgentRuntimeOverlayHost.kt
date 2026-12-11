@@ -388,9 +388,9 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        // 允许拖到屏幕边缘外一点点：贴边吸附需要 x 能到达 0 或右边界。
-        val edgeOvershoot = dpToPx(VIRTUAL_DISPLAY_EDGE_OVERSHOOT_DP)
-        val nextX = (lp.x + dx.toInt()).coerceIn(-edgeOvershoot, (screenWidth - lp.width + edgeOvershoot))
+        // 允许窗口拖出屏幕最多一半：中心越过屏幕边缘时才触发收起。
+        val halfWidth = lp.width / 2
+        val nextX = (lp.x + dx.toInt()).coerceIn(-halfWidth, (screenWidth - halfWidth))
         val nextY = (lp.y + dy.toInt()).coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
         if (nextX == lp.x && nextY == lp.y) return
         lp.x = nextX
@@ -486,10 +486,11 @@ internal class AgentRuntimeOverlayHost(
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        val snapDistance = dpToPx(VIRTUAL_DISPLAY_EDGE_SNAP_DP)
+        // 判定条件：窗口中心越过屏幕边缘（即一半以上在屏幕外）就收起。
+        val centerX = lp.x + lp.width / 2
         val side = when {
-            lp.x <= snapDistance -> -1
-            lp.x + lp.width >= screenWidth - snapDistance -> 1
+            centerX <= 0 -> -1
+            centerX >= screenWidth -> 1
             else -> 0
         }
         if (side == 0) {
