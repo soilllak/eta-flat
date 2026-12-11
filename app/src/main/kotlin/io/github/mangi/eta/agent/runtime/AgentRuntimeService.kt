@@ -605,8 +605,16 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             if (lastGuiOwnerRunId != run.runId || guiState.userPaused ||
                 (guiState.ownerRunId != null && guiState.ownerRunId != run.runId)) {
                 // 该 run 已不再投影到浮窗（例如用户手动停止后处于暂停态）：
-                // 仍要在没有活跃 run 时释放虚拟屏，否则画面/浮窗会残留。
+                // 必须同时清理氛围光与虚拟屏，否则 PAUSED 相位的全屏描边会残留成黄色边框。
                 cancelVirtualDisplayIfIdle()
+                if (runs.all().isEmpty()) {
+                    removeAmbientWindows()
+                    // 相位复位，避免后续重新显示浮窗时沿用旧的暂停态。
+                    overlayHost.overlayState = overlayHost.overlayState.copy(
+                        phase = AgentOverlayPhase.FAILED,
+                        status = AgentOverlayStatus.Stopped,
+                    )
+                }
                 return@post
             }
             bindDisplayedRun(run)
