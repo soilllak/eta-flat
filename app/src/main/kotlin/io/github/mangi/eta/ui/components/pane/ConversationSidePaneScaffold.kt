@@ -4,6 +4,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -31,6 +32,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -64,6 +67,13 @@ private object ConversationPaneMetrics {
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
+    /** 侧栏推出时聊天舞台沿右边缘轴的倾斜角度（度）。负值让左端下沉、右端保持，与参考效果一致。 */
+    const val ChatTiltDegrees = -4.5f
+    /** 倾斜同时的轻微后仰缩放，模拟上层卡片被推开的景深。 */
+    const val ChatTiltScale = 0.985f
+    /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
+    const val ChatTiltCornerDp = 18
+    const val ChatTiltShadowDp = 14
 }
 
 @Composable
@@ -141,6 +151,13 @@ fun ConversationSidePaneScaffold(
             derivedStateOf {
                 val offset = paneDragState.offset
                 !offset.isNaN() && offset > 0.5f
+            }
+        }
+        // 侧栏推出进度（0 关闭 → 1 展开）：驱动聊天舞台绕右边缘的倾斜，跟随手指连续变化。
+        val revealProgress by remember(paneDragState, paneWidthPx) {
+            derivedStateOf {
+                val offset = paneDragState.offset
+                if (offset.isNaN()) 0f else conversationPaneMotion(offset, paneWidthPx).progress
             }
         }
         val panelListState = rememberLazyListState()
@@ -253,6 +270,34 @@ fun ConversationSidePaneScaffold(
                     )
                     Box(
                         modifier = Modifier.fillMaxSize()
+                            // 侧栏推开时，聊天舞台以自己右边缘为轴倾斜：左端下沉、右端不动，
+                            // 同时轻微后仰并给左缘补圆角与投影，形成两张卡片叠放被推开的观感。
+                            // 写在 graphicsLayer 里读取进度，位移与倾斜都只更新图层，不触发重组。
+                            .graphicsLayer {
+                                val progress = revealProgress
+                                if (progress > 0.001f) {
+                                    // 轴固定在「屏幕右边缘」而不是页面自身右边缘：页面被推开后
+                                    // 自身右缘已在屏外，用它做轴会让可见区域位移过大。
+                                    val offsetPx = paneDragState.offset.takeIf { !it.isNaN() } ?: 0f
+                                    val pivot = if (size.width > 0f) {
+                                        (1f - offsetPx / size.width).coerceIn(0f, 0.80f)
+                                    } else {
+                                        1f
+                                    }
+                                    transformOrigin = TransformOrigin(pivot, 0.5f)
+                                    rotationZ = ConversationPaneMetrics.ChatTiltDegrees * progress
+                                    val sc = 1f - (1f - ConversationPaneMetrics.ChatTiltScale) * progress
+                                    scaleX = sc
+                                    scaleY = sc
+                                    clip = true
+                                    shape = RoundedCornerShape(
+                                        topStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
+                                        bottomStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
+                                    )
+                                    shadowElevation =
+                                        ConversationPaneMetrics.ChatTiltShadowDp.dp.toPx() * progress
+                                }
+                            }
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
