@@ -796,18 +796,10 @@ internal class AgentRuntimeOverlayHost(
             canvasHeight = canvasWidth / aspect
         }
 
-        // 手动缩放过的尺寸：仅当「比例与当前画面比例接近」时才沿用，
-        // 否则视为旧方向/旧画面留下的错误尺寸，忽略并回到按比例计算。
+        // 用户手动缩放过的尺寸：原样使用，不再做比例校验，也不改写宽高。
+        // （之前按画面比例校验并重算宽度，导致缩小后立即被弹回默认尺寸。）
         if (virtualDisplayUserWidthPx > 0 && virtualDisplayUserHeightPx > 0) {
-            val userCanvasHeight = (virtualDisplayUserHeightPx - chromePx).coerceAtLeast(1f)
-            val userAspect = virtualDisplayUserWidthPx / userCanvasHeight
-            val aspectDelta = kotlin.math.abs(userAspect - aspect) / aspect
-            if (aspectDelta <= VIRTUAL_DISPLAY_USER_ASPECT_TOLERANCE) {
-                val safeHeight = (virtualDisplayUserHeightPx.toFloat())
-                    .coerceAtMost(screenHeight * VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO)
-                val safeWidth = (safeHeight - chromePx).coerceAtLeast(1f) * aspect
-                return safeWidth.toInt() to safeHeight.toInt()
-            }
+            return virtualDisplayUserWidthPx to virtualDisplayUserHeightPx
         }
 
         return canvasWidth.toInt() to (canvasHeight + chromePx).toInt()
@@ -950,8 +942,6 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_MAX_USER_ASPECT = 1.75f
         const val VIRTUAL_DISPLAY_MAX_WIDTH_RATIO = 0.96f
         const val VIRTUAL_DISPLAY_MAX_HEIGHT_RATIO = 0.82f
-        /** 手动尺寸允许的画面比例偏差（相对值）；超出即视为错误尺寸并回退按比例计算。 */
-        const val VIRTUAL_DISPLAY_USER_ASPECT_TOLERANCE = 0.12f
         /** 手动缩放允许的最小窗口尺寸（绝对值，不随屏幕比例变化）。 */
         const val VIRTUAL_DISPLAY_ABS_MIN_WIDTH_DP = 120
         const val VIRTUAL_DISPLAY_ABS_MIN_HEIGHT_DP = 160
