@@ -603,7 +603,12 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             run.completedContext = completedContext
             val guiState = guiControl.state.value
             if (lastGuiOwnerRunId != run.runId || guiState.userPaused ||
-                (guiState.ownerRunId != null && guiState.ownerRunId != run.runId)) return@post
+                (guiState.ownerRunId != null && guiState.ownerRunId != run.runId)) {
+                // 该 run 已不再投影到浮窗（例如用户手动停止后处于暂停态）：
+                // 仍要在没有活跃 run 时释放虚拟屏，否则画面/浮窗会残留。
+                cancelVirtualDisplayIfIdle()
+                return@post
+            }
             bindDisplayedRun(run)
             updateKeepScreenOn()
             runCatching {
@@ -1218,10 +1223,18 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         displayedRun?.completedContext = null
         displayedRun = null
         removeOverlayWindows()
+        cancelVirtualDisplayIfIdle()
         if (runs.all().isEmpty() && !guiControl.state.value.userPaused) {
-            VirtualDisplayController.release(this)
             stopSelf()
         }
+    }
+
+    /**
+     * 没有活跃 run 时释放虚拟屏（关闭其画面与浮窗）。
+     * 手动停止、任务异常结束、结果卡消失走同一入口，避免虚拟屏残留。
+     */
+    private fun cancelVirtualDisplayIfIdle() {
+        if (runs.all().isEmpty()) VirtualDisplayController.release(this)
     }
 
     private fun removeOverlayWindows() {
