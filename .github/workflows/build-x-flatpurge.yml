@@ -74,6 +74,7 @@ jobs:
           echo "x_path=${x_apks[0]}" >> "$GITHUB_OUTPUT"
 
       - name: 构建 FlatPurge 模块
+        id: purge
         env:
           ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
           ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
@@ -109,7 +110,7 @@ jobs:
       - name: 上传 FlatPurge 模块
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          path: ${{ steps.apk.outputs.purge_path }}
+          path: ${{ steps.purge.outputs.purge_path }}
           archive: false
           if-no-files-found: error
           retention-days: 14
