@@ -836,8 +836,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_EDGE_SNAP_DP = 24
         /** 贴边触发的横向范围：屏幕两侧各占屏宽的比例（越大越容易触发）。 */
         const val VIRTUAL_DISPLAY_EDGE_TRIGGER_RATIO = 0.30f
-        const val VIRTUAL_DISPLAY_MINI_WIDTH_DP = 44
-        const val VIRTUAL_DISPLAY_MINI_HEIGHT_DP = 96
+        const val VIRTUAL_DISPLAY_MINI_WIDTH_DP = 40
+        const val VIRTUAL_DISPLAY_MINI_HEIGHT_DP = 40
         const val VIRTUAL_DISPLAY_EDGE_INSET_DP = 12
         const val VIRTUAL_DISPLAY_EDGE_OVERSHOOT_DP = 8
 

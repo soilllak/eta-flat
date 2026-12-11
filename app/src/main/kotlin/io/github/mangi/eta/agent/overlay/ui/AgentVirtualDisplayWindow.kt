@@ -373,32 +373,37 @@ private fun EdgeDockIcon(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // 正方形小图标：露出的那一半带圆角，屏幕内侧边缘保持齐直。
                 .clip(
-                    if (side < 0) RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
-                    else RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+                    if (side < 0) RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
+                    else RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
                 )
                 .background(surfaceStyle.stageFrameFill)
                 .border(
                     width = 0.85.dp,
                     color = accent.copy(alpha = 0.5f),
-                    shape = if (side < 0) RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
-                    else RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
+                    shape = if (side < 0) RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
+                    else RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            // 竖向三点，暗示"可拉出"
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                repeat(3) {
-                    Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(accent.copy(alpha = 0.85f)),
-                    )
+            // 横向小箭头（指向屏幕内侧），暗示可拉出
+            Canvas(modifier = Modifier.size(12.dp)) {
+                val w = size.width
+                val h = size.height
+                val stroke = 1.7.dp.toPx()
+                val path = androidx.compose.ui.graphics.Path().apply {
+                    if (side < 0) {
+                        moveTo(w * 0.32f, h * 0.18f)
+                        lineTo(w * 0.68f, h * 0.5f)
+                        lineTo(w * 0.32f, h * 0.82f)
+                    } else {
+                        moveTo(w * 0.68f, h * 0.18f)
+                        lineTo(w * 0.32f, h * 0.5f)
+                        lineTo(w * 0.68f, h * 0.82f)
+                    }
                 }
+                drawPath(path, color = accent.copy(alpha = 0.85f), style = Stroke(stroke, cap = StrokeCap.Round))
             }
         }
     }
