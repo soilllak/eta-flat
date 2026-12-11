@@ -111,6 +111,7 @@ internal class AgentExecutionService : Service() {
         val archivedSourceSnapshot = currentArchivedSource
         val archivedKeySnapshot = currentArchivedKey
         val startedAtSnapshot = currentStartedAtEpochMs
+        val thoughtSnapshot = thoughtTail
 
         val openIntent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -174,8 +175,13 @@ internal class AgentExecutionService : Service() {
         // 不再因自绘浮窗而退回普通通知，让系统岛成为唯一的运行态指示。
         if (status != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             val chip = status.shortText()
+            // 展开正文：优先展示思考过程（尾部），无思考时退回状态摘要。
+            val expandedBody = thoughtSnapshot.ifBlank {
+                resources.getQuantityString(R.plurals.execution_summary, taskCount, taskCount)
+            }
             builder
-                .setStyle(Notification.BigTextStyle().bigText(""))
+                .setStyle(Notification.BigTextStyle().bigText(expandedBody))
+                .setContentText(expandedBody)
                 .setShortCriticalText(chip)
             if (startedAtSnapshot > 0L) {
                 builder
@@ -188,7 +194,7 @@ internal class AgentExecutionService : Service() {
             // HyperOS 超级岛读取 miui.focus.* 参数来渲染岛上的标题与摘要。
             val focus = android.os.Bundle().apply {
                 putString("miui.focus.title", headline)
-                putString("miui.focus.content", chip)
+                putString("miui.focus.content", expandedBody)
                 putString("miui.focus.ticker", chip)
                 putBoolean("miui.focus.island", true)
             }
@@ -211,6 +217,10 @@ internal class AgentExecutionService : Service() {
     companion object {
         private const val CHANNEL = "eta_execution"
         private const val NOTIFICATION_ID = 1107
+        /** 思考正文最多保留的尾部长（单行展示，过长会被截断）。 */
+        private const val THOUGHT_TAIL_MAX_CHARS = 120
+        /** 思考正文的最小刷新间隔，避免流式逐字刷新通知。 */
+        private const val THOUGHT_UPDATE_MIN_INTERVAL_MS = 900L
         private const val ACTION_STOP = "io.github.mangi.eta.action.STOP_USER_EXECUTION"
         private const val ACTION_PAUSE = "io.github.mangi.eta.action.PAUSE_USER_EXECUTION"
         private const val ACTION_RESUME = "io.github.mangi.eta.action.RESUME_USER_EXECUTION"
@@ -231,6 +241,9 @@ internal class AgentExecutionService : Service() {
         private var currentStartedAtEpochMs: Long = 0L
         private var suppressLiveUpdate: Boolean = false
         private var publishedSignature: String? = null
+        /** 展开区正文：模型最近一段思考，取尾部片段。 */
+        private var thoughtTail: String = ""
+        private var lastThoughtUpdateMs: Long = 0L
 
         /**
          * Agent run 的当前状态，供通知与状态栏胶囊展示；null 表示没有 Agent run 在跑。
@@ -245,6 +258,7 @@ internal class AgentExecutionService : Service() {
             archivedKey: String = "",
             startedAtEpochMs: Long = 0L,
             suppressLiveUpdate: Boolean = false,
+            thought: String = "",
         ) {
             mainHandler.post {
                 runStatus = status
@@ -256,7 +270,18 @@ internal class AgentExecutionService : Service() {
                 this.suppressLiveUpdate = suppressLiveUpdate
                 val count = if (activeRunCount > 0) activeRunCount else leases.count()
                 val headline = executionHeadline(context, status, count)
-                val signature = "$headline|$conversationId|$archivedSource|$archivedKey|$count|${status != null}|$suppressLiveUpdate"
+                // 思考正文取尾部片段（单行展示），并按 1s 节流，避免流式逐字刷新通知被系统限流。
+                val tail = thought.trim().takeLast(THOUGHT_TAIL_MAX_CHARS)
+                val now = android.os.SystemClock.elapsedRealtime()
+                val thoughtChangedEnough = tail != thoughtTail &&
+                    (now - lastThoughtUpdateMs >= THOUGHT_UPDATE_MIN_INTERVAL_MS)
+                if (thoughtChangedEnough) {
+                    thoughtTail = tail
+                    lastThoughtUpdateMs = now
+                } else if (tail.isBlank() && thoughtTail.isNotBlank()) {
+                    thoughtTail = ""
+                }
+                val signature = "$headline|$conversationId|$archivedSource|$archivedKey|$count|${status != null}|$suppressLiveUpdate|$thoughtTail"
                 if (signature == publishedSignature) return@post
                 publishedSignature = signature
                 instance?.takeIf { it.foregroundActive }?.refreshNotification()

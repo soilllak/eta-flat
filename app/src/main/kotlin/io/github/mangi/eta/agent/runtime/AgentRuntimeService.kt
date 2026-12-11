@@ -1105,6 +1105,10 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             archivedKey = archive?.second.orEmpty(),
             startedAtEpochMs = targetRun?.startedAtEpochMs ?: 0L,
             suppressLiveUpdate = suppressLiveUpdateNow,
+            // 展开区正文：优先用当前目标 run 的思考尾句；无思考时用工具参数摘要。
+            thought = targetRun?.overlayState?.let { st ->
+                st.thought.ifBlank { st.detailText }
+            }.orEmpty(),
         )
     }
 
