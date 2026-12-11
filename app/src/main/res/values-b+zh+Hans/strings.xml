@@ -215,6 +215,12 @@
   <string name="conversation_delete_message">该对话及其中的消息将被永久删除。</string>
   <string name="conversation_delete_message_title">删除消息？</string>
   <string name="conversation_delete_message_body">这条消息将被删除。</string>
+  <string name="conversation_selection_count">已选 %1$d 项</string>
+  <string name="conversation_selection_select_all">全选</string>
+  <string name="conversation_selection_clear_all">取消全选</string>
+  <string name="conversation_selection_delete_title">删除 %1$d 个对话？</string>
+  <string name="conversation_selection_delete_message">选中的对话及其全部消息将被永久删除。</string>
+  <string name="conversation_selection_delete_action">删除 %1$d 项</string>
   <plurals name="conversation_delete_later_turns">
     <item quantity="other">这条消息及之后 %d 轮对话将被删除。</item>
   </plurals>

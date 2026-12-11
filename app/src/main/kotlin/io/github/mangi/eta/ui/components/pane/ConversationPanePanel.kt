@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -127,6 +128,7 @@ internal fun ConversationPanePanel(
     onConversationRename: (ConversationSummaryUi) -> Unit,
     onConversationExport: (ConversationSummaryUi) -> Unit,
     onConversationDelete: (ConversationSummaryUi) -> Unit,
+    onConversationDeleteMany: (List<ConversationSummaryUi>) -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
     onOpenTools: () -> Unit,
@@ -142,6 +144,16 @@ internal fun ConversationPanePanel(
     val query = state.searchQuery.trim()
     val isSearching = query.isNotBlank()
     val groups = remember(state.conversations) { state.conversations.groupForDrawer() }
+    // 多选删除：选择状态只活在侧栏里，关闭侧栏或删除后立即清空，不写进持久状态。
+    var selectionMode by remember { mutableStateOf(false) }
+    val selection = remember { mutableStateMapOf<String, Boolean>() }
+    val selectedConversations = state.conversations.filter { selection[it.id] == true }
+    val allSelected = state.conversations.isNotEmpty() &&
+        selectedConversations.size == state.conversations.size
+    val exitSelectionMode: () -> Unit = {
+        selectionMode = false
+        selection.clear()
+    }
     val containerColor = if (isFlatShell) flatPalette.pageBackground else conversationPaneContainerColor()
     val paneBackdrop = if (isFlatShell) null else rememberGlassBackdrop(containerColor)
     val barInsets = remember { PaneBarInsets() }
@@ -273,6 +285,20 @@ internal fun ConversationPanePanel(
                                             onRename = { onConversationRename(conversation) },
                                             onExport = { onConversationExport(conversation) },
                                             onDelete = { onConversationDelete(conversation) },
+                                            selectionEnabled = isFlatShell,
+                                            selectionMode = isFlatShell && selectionMode,
+                                            selectedForDeletion = isFlatShell && selection[conversation.id] == true,
+                                            onEnterSelection = {
+                                                selectionMode = true
+                                                selection[conversation.id] = true
+                                            },
+                                            onToggleSelection = {
+                                                if (selection[conversation.id] == true) {
+                                                    selection.remove(conversation.id)
+                                                } else {
+                                                    selection[conversation.id] = true
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -280,18 +306,44 @@ internal fun ConversationPanePanel(
                         }
                     }
                     if (isFlatShell) {
-                        FlatPaneHeader(
-                            modifier = Modifier.background(containerColor),
-                        )
-                        FlatPaneBottomBar(
-                            query = state.searchQuery,
-                            onSearchChange = onSearchChange,
-                            hasPermissionAttention = hasPermissionAttention,
-                            hasUpdateAttention = hasUpdateAttention,
-                            onOpenPermissions = onOpenPermissions,
-                            onOpenSettings = onOpenSettings,
-                            modifier = Modifier.background(containerColor.copy(alpha = 0.96f)),
-                        )
+                        if (selectionMode) {
+                            FlatPaneSelectionTopBar(
+                                count = selectedConversations.size,
+                                allSelected = allSelected,
+                                onCancel = exitSelectionMode,
+                                onToggleSelectAll = {
+                                    if (allSelected) {
+                                        selection.clear()
+                                    } else {
+                                        state.conversations.forEach { selection[it.id] = true }
+                                    }
+                                },
+                                modifier = Modifier.background(containerColor),
+                            )
+                            FlatPaneSelectionBottomBar(
+                                count = selectedConversations.size,
+                                onDelete = {
+                                    if (selectedConversations.isNotEmpty()) {
+                                        onConversationDeleteMany(selectedConversations)
+                                        exitSelectionMode()
+                                    }
+                                },
+                                modifier = Modifier.background(containerColor.copy(alpha = 0.96f)),
+                            )
+                        } else {
+                            FlatPaneHeader(
+                                modifier = Modifier.background(containerColor),
+                            )
+                            FlatPaneBottomBar(
+                                query = state.searchQuery,
+                                onSearchChange = onSearchChange,
+                                hasPermissionAttention = hasPermissionAttention,
+                                hasUpdateAttention = hasUpdateAttention,
+                                onOpenPermissions = onOpenPermissions,
+                                onOpenSettings = onOpenSettings,
+                                modifier = Modifier.background(containerColor.copy(alpha = 0.96f)),
+                            )
+                        }
                     } else {
                         ConversationPaneTopBar(
                             containerColor = containerColor,
@@ -516,6 +568,11 @@ private fun ConversationHistoryRow(
     onRename: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
+    selectionMode: Boolean = false,
+    selectedForDeletion: Boolean = false,
+    selectionEnabled: Boolean = false,
+    onEnterSelection: () -> Unit = {},
+    onToggleSelection: () -> Unit = {},
 ) {
     var showActionMenu by remember { mutableStateOf(false) }
     var rowBounds by remember { mutableStateOf(Rect.Zero) }
@@ -524,7 +581,7 @@ private fun ConversationHistoryRow(
     val colors = MiuixTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
 
-    val rowBackground = if (selected) {
+    val rowBackground = if (selected || selectedForDeletion) {
         colors.tertiaryContainer.copy(alpha = if (isDark) 0.72f else 0.90f)
     } else {
         Color.Transparent
@@ -577,12 +634,14 @@ private fun ConversationHistoryRow(
                         )
                     }
                 },
-                onClick = onClick,
+                onClick = { if (selectionMode) onToggleSelection() else onClick() },
                 onLongClick = {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                    showActionMenu = true
+                    if (selectionEnabled) onEnterSelection() else showActionMenu = true
                 },
                 onMoreClick = { showActionMenu = true },
+                selectionMode = selectionMode,
+                selectedForDeletion = selectedForDeletion,
             )
         } else {
             Row(
@@ -592,20 +651,29 @@ private fun ConversationHistoryRow(
                     .onGloballyPositioned { rowBounds = it.boundsInWindow() }
                     .then(rowModifier)
                     .combinedClickable(
-                        onClick = onClick,
+                        onClick = { if (selectionMode) onToggleSelection() else onClick() },
                         onLongClick = {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showActionMenu = true
+                            if (selectionEnabled) onEnterSelection() else showActionMenu = true
                         },
                     )
                     .padding(
                         start = ConversationPanelMetrics.RowHorizontalPadding,
-                        end = if (selected) 8.dp else ConversationPanelMetrics.RowHorizontalPadding,
+                        end = if (selected && !selectionMode) 8.dp else ConversationPanelMetrics.RowHorizontalPadding,
                         top = ConversationPanelMetrics.RowVerticalPadding,
                         bottom = ConversationPanelMetrics.RowVerticalPadding,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (selectionMode) {
+                    FlatSelectionMark(
+                        checked = selectedForDeletion,
+                        checkedColor = accentColor,
+                        uncheckedColor = summaryColor.copy(alpha = 0.5f),
+                        checkTint = colors.onPrimary,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                }
                 if (conversation.characterName != null) {
                     CharacterAvatar(
                         name = conversation.characterName,
@@ -670,7 +738,7 @@ private fun ConversationHistoryRow(
                     )
                 }
 
-                if (selected) {
+                if (selected && !selectionMode) {
                     val moreLabel = stringResource(R.string.action_more)
                     Box(
                         modifier = Modifier

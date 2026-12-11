@@ -214,6 +214,12 @@
   <string name="conversation_delete_message">This conversation and its messages will be permanently deleted.</string>
   <string name="conversation_delete_message_title">Delete message?</string>
   <string name="conversation_delete_message_body">This message will be deleted.</string>
+  <string name="conversation_selection_count">%1$d selected</string>
+  <string name="conversation_selection_select_all">Select all</string>
+  <string name="conversation_selection_clear_all">Clear</string>
+  <string name="conversation_selection_delete_title">Delete %1$d conversations?</string>
+  <string name="conversation_selection_delete_message">The selected conversations and all their messages will be permanently deleted.</string>
+  <string name="conversation_selection_delete_action">Delete %1$d</string>
   <plurals name="conversation_delete_later_turns">
     <item quantity="one">This message and %d later turn will be deleted.</item>
     <item quantity="other">This message and %d later turns will be deleted.</item>

@@ -219,6 +219,7 @@ fun AgentAppRoot(
     var conversationPaneOpen by rememberSaveable { mutableStateOf(false) }
     var conversationRenameTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
     var conversationDeleteTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
+    var conversationBulkDeleteTargets by remember { mutableStateOf<List<ConversationSummaryUi>?>(null) }
     var conversationExportTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
     var messageDeleteTarget by remember { mutableStateOf<MessageMutationTarget?>(null) }
     var messageRegenerateTarget by remember { mutableStateOf<MessageMutationTarget?>(null) }
@@ -402,6 +403,9 @@ fun AgentAppRoot(
             },
             onConversationDelete = { conversation ->
                 conversationDeleteTarget = conversation
+            },
+            onConversationDeleteMany = { conversations ->
+                conversationBulkDeleteTargets = conversations
             },
             onOpenTools = { pushRoute(AppRoute.Tools) },
             onOpenSkills = { pushRoute(AppRoute.Skills) },
@@ -1158,6 +1162,35 @@ fun AgentAppRoot(
                     agentState.deleteConversation(conversation.id)
                 }
                 conversationDeleteTarget = null
+            },
+        )
+    }
+
+    var retainedBulkDelete by remember { mutableStateOf<List<ConversationSummaryUi>>(emptyList()) }
+    conversationBulkDeleteTargets?.let { retainedBulkDelete = it }
+    val bulkDeleteCount = retainedBulkDelete.size
+    GlassDialog(
+        show = conversationBulkDeleteTargets != null,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.conversation_selection_delete_title, bulkDeleteCount),
+        summary = stringResource(R.string.conversation_selection_delete_message),
+        onDismissRequest = { conversationBulkDeleteTargets = null },
+        onDismissFinished = {
+            if (conversationBulkDeleteTargets == null) retainedBulkDelete = emptyList()
+        },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.conversation_selection_delete_action, bulkDeleteCount),
+            destructive = true,
+            onCancel = { conversationBulkDeleteTargets = null },
+            onConfirm = {
+                val targets = retainedBulkDelete
+                val browserSessionKey = (backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey
+                if (browserSessionKey != null && targets.any { it.id == browserSessionKey }) {
+                    navigator.popToHome()
+                }
+                agentState.deleteConversations(targets.map { it.id })
+                conversationBulkDeleteTargets = null
             },
         )
     }

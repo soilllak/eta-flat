@@ -1444,6 +1444,18 @@ internal class AgentAppState(
         deleteSettledConversation(conversationId)
     }
 
+    /**
+     * 多选删除：逐条复用单条删除的完整路径（正在运行的会话先停止，等终态落盘后再删），
+     * 不做部分失败回滚——单条删除本身就是幂等的。
+     */
+    fun deleteConversations(conversationIds: Collection<String>) {
+        val targets = conversationIds
+            .filter { it.isNotBlank() }
+            .distinct()
+            .filter { conversationsById.containsKey(it) || pendingConversationDeletes.contains(it) }
+        targets.forEach(::deleteConversation)
+    }
+
     private fun deleteSettledConversation(conversationId: String) {
         pendingConversationDeletes.remove(conversationId)
         titleGenerationJobs.remove(conversationId)?.cancel()

@@ -28,7 +28,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
@@ -44,7 +46,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mangi.eta.R
@@ -243,6 +247,8 @@ internal fun FlatConversationRow(
     onLongClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionMode: Boolean = false,
+    selectedForDeletion: Boolean = false,
 ) {
     val palette = rememberFlatChatPalette()
     val rowShape = RoundedCornerShape(14.dp)
@@ -255,7 +261,7 @@ internal fun FlatConversationRow(
             .heightIn(min = 52.dp)
             .clip(rowShape)
             .then(
-                if (selected) {
+                if ((selected && !selectionMode) || selectedForDeletion) {
                     Modifier.background(palette.surfaceMuted, rowShape)
                 } else {
                     Modifier
@@ -265,6 +271,15 @@ internal fun FlatConversationRow(
             .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selectionMode) {
+            FlatSelectionMark(
+                checked = selectedForDeletion,
+                checkedColor = MiuixTheme.colorScheme.primary,
+                uncheckedColor = palette.textSecondary.copy(alpha = 0.5f),
+                checkTint = palette.pageBackground,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+        }
         if (characterAvatar != null) {
             Box(
                 modifier = Modifier
@@ -332,19 +347,179 @@ internal fun FlatConversationRow(
             }
         }
 
+        if (!selectionMode) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onMoreClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.action_more),
+                    modifier = Modifier.size(17.dp),
+                    tint = palette.textSecondary.copy(alpha = if (selected) 0.90f else 0.58f),
+                )
+            }
+        }
+    }
+}
+
+/** 多选态圆环勾选标记：未选中只描边，选中填充主色并加勾。 */
+@Composable
+internal fun FlatSelectionMark(
+    checked: Boolean,
+    checkedColor: Color,
+    uncheckedColor: Color,
+    checkTint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(if (checked) checkedColor else Color.Transparent, CircleShape)
+            .border(1.5.dp, if (checked) checkedColor else uncheckedColor, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                modifier = Modifier.size(size * 0.6f),
+                tint = checkTint,
+            )
+        }
+    }
+}
+
+/**
+ * 多选态顶部工具条：左侧取消、中部已选计数、右侧全选/取消全选。
+ * 与 [FlatPaneHeader] 占同一位置，保持侧栏顶部节奏不变。
+ */
+@Composable
+internal fun FlatPaneSelectionTopBar(
+    count: Int,
+    allSelected: Boolean,
+    onCancel: () -> Unit,
+    onToggleSelectAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = rememberFlatChatPalette()
+    val safeInsets = WindowInsets.safeDrawing.only(
+        WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(safeInsets)
+            .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 8.dp)
+            .heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         Box(
             modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onMoreClick),
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onCancel)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.MoreVert,
-                contentDescription = stringResource(R.string.action_more),
-                modifier = Modifier.size(17.dp),
-                tint = palette.textSecondary.copy(alpha = if (selected) 0.90f else 0.58f),
+            Text(
+                text = stringResource(R.string.action_cancel),
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 14.5.sp),
+                color = palette.textPrimary,
+                maxLines = 1,
             )
+        }
+        Text(
+            text = stringResource(R.string.conversation_selection_count, count),
+            style = MiuixTheme.textStyles.body1.copy(
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = palette.textPrimary,
+            maxLines = 1,
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.End,
+        )
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onToggleSelectAll)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(
+                    if (allSelected) {
+                        R.string.conversation_selection_clear_all
+                    } else {
+                        R.string.conversation_selection_select_all
+                    },
+                ),
+                style = MiuixTheme.textStyles.body1.copy(fontSize = 14.5.sp),
+                color = MiuixTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+/** 多选态底部工具条：整条宽度铺一个破坏性删除按钮，空选时置灰。 */
+@Composable
+internal fun FlatPaneSelectionBottomBar(
+    count: Int,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = rememberFlatChatPalette()
+    val navInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+    val enabled = count > 0
+    val danger = MiuixTheme.colorScheme.error
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(navInsets)
+            .windowInsetsPadding(WindowInsets.ime.exclude(WindowInsets.navigationBars))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 42.dp)
+                .clip(CircleShape)
+                .background(
+                    if (enabled) danger.copy(alpha = 0.14f) else palette.surfaceMuted,
+                    CircleShape,
+                )
+                .then(
+                    if (enabled) Modifier.clickable(onClick = onDelete) else Modifier,
+                )
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = if (enabled) danger else palette.textSecondary,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.conversation_selection_delete_action, count),
+                    style = MiuixTheme.textStyles.body1.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = if (enabled) danger else palette.textSecondary,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

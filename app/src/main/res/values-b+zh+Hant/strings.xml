@@ -214,6 +214,12 @@
   <string name="conversation_delete_message">此對話及其中的訊息將永久刪除。</string>
   <string name="conversation_delete_message_title">要刪除訊息嗎？</string>
   <string name="conversation_delete_message_body">此訊息將被刪除。</string>
+  <string name="conversation_selection_count">已選 %1$d 項</string>
+  <string name="conversation_selection_select_all">全選</string>
+  <string name="conversation_selection_clear_all">取消全選</string>
+  <string name="conversation_selection_delete_title">刪除 %1$d 個對話？</string>
+  <string name="conversation_selection_delete_message">所選對話及其全部訊息將被永久刪除。</string>
+  <string name="conversation_selection_delete_action">刪除 %1$d 項</string>
   <plurals name="conversation_delete_later_turns">
     <item quantity="other">此訊息及後續 %d 輪對話將被刪除。</item>
   </plurals>
