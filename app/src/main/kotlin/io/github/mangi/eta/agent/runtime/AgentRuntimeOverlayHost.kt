@@ -92,6 +92,17 @@ internal class AgentRuntimeOverlayHost(
         ?.getInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_WIDTH, 0) ?: 0
     private var virtualDisplayUserHeightPx = Prefs.localAgentPreferences()
         ?.getInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_HEIGHT, 0) ?: 0
+    /**
+     * 用户最后一次摆放的窗口左上角（像素）。[NO_SAVED_WINDOW_POSITION] 表示从未摆放，新建时用默认居中布局。
+     * 任务结束会走 resetExpansion() → removeVirtualDisplayWindow()，随后虚拟屏仍激活时窗口会被重建；
+     * 没有这份记忆，重建就会重新套用默认居中坐标，表现成「任务一结束窗口跳到屏幕正中央」。
+     */
+    private var virtualDisplayLastX = Prefs.localAgentPreferences()
+        ?.getInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_X, NO_SAVED_WINDOW_POSITION)
+        ?: NO_SAVED_WINDOW_POSITION
+    private var virtualDisplayLastY = Prefs.localAgentPreferences()
+        ?.getInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_Y, NO_SAVED_WINDOW_POSITION)
+        ?: NO_SAVED_WINDOW_POSITION
     /** 收起态：窗口缩成右侧窄条，点它展开。 */
     private val virtualDisplayCollapsed = mutableStateOf(false)
     /** 用户按下「×」主动关闭：抑制当前会话的自动弹出，直到虚拟屏出现新会话（displayId 变化或重新激活）。 */
@@ -353,12 +364,42 @@ internal class AgentRuntimeOverlayHost(
     }
 
     private fun removeVirtualDisplayWindow() {
+        // 销毁前先记下当前位置：任务结束的 resetExpansion()、全屏交接、服务销毁都会走到这里，
+        // 下次重建必须沿用用户摆好的位置，而不是 virtualDisplayLayoutParams() 的默认居中坐标。
+        rememberVirtualDisplayPositionBeforeRemoval()
         virtualDisplayView?.let { view -> runCatching { windowManager?.removeView(view) } }
         virtualDisplayView = null
         virtualDisplayParams = null
         virtualDisplayWindowDragged.value = false
         virtualDisplayCollapsed.value = false
         virtualDisplayEdgeDocked.value = 0
+    }
+
+    /** 销毁前把「展开态」坐标存下来；收起/贴边时存的是收起前的展开位置，不是窄条坐标。 */
+    private fun rememberVirtualDisplayPositionBeforeRemoval() {
+        val lp = virtualDisplayParams ?: return
+        val collapsedOrDocked = virtualDisplayCollapsed.value || virtualDisplayEdgeDocked.value != 0
+        if (collapsedOrDocked) {
+            // 收起/贴边时 lp 是窄条或半隐藏坐标；expandedY <= 0 说明还没记过展开位置，别覆盖。
+            if (virtualDisplayExpandedY <= 0) return
+            rememberVirtualDisplayPosition(virtualDisplayExpandedX, virtualDisplayExpandedY)
+        } else {
+            rememberVirtualDisplayPosition(lp.x, lp.y)
+        }
+    }
+
+    /** 记住（并持久化）最后一次的窗口位置，跨进程/重启也能还原。 */
+    private fun rememberVirtualDisplayPosition(x: Int, y: Int) {
+        if (x == NO_SAVED_WINDOW_POSITION || y == NO_SAVED_WINDOW_POSITION) return
+        if (virtualDisplayLastX == x && virtualDisplayLastY == y) return
+        virtualDisplayLastX = x
+        virtualDisplayLastY = y
+        runCatching {
+            Prefs.localAgentPreferences()?.edit()
+                ?.putInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_X, x)
+                ?.putInt(Prefs.Keys.AGENT_VIRTUAL_DISPLAY_WINDOW_Y, y)
+                ?.apply()
+        }
     }
 
     private fun updateVirtualDisplayWindowBounds() {
@@ -394,6 +435,8 @@ internal class AgentRuntimeOverlayHost(
         if (nextX == lp.x && nextY == lp.y) return
         lp.x = nextX
         lp.y = nextY
+        // 用户拖动就是在定位置：每次都记住，任务结束窗口销毁重建时按这个坐标还原。
+        rememberVirtualDisplayPosition(nextX, nextY)
         runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
             AndroidAgentLogger.warnThrottled("runtime_virtual_display_drag_failed") {
                 "Agent runtime virtual display drag failed: type=${throwable.safeLogType()}"
@@ -433,6 +476,10 @@ internal class AgentRuntimeOverlayHost(
         if (lp.width == width && lp.height == height) return
         lp.width = width
         lp.height = height
+        // 放大后窗口可能顶出屏幕：夹回屏内，并把最终落点记住。
+        lp.x = lp.x.coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+        lp.y = lp.y.coerceIn(0, (screenHeight - height).coerceAtLeast(0))
+        rememberVirtualDisplayPosition(lp.x, lp.y)
         runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
             AndroidAgentLogger.warnThrottled("runtime_virtual_display_resize_handle_failed") {
                 "Agent runtime virtual display resize failed: type=${throwable.safeLogType()}"
@@ -653,9 +700,17 @@ internal class AgentRuntimeOverlayHost(
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            // 初始位置：水平居中偏右，垂直落在状态栏下方一段距离，避开顶部超级岛。
-            x = ((screenWidth - width) / 2)
-            y = (screenHeight * 0.18f).toInt()
+            val maxX = (screenWidth - width).coerceAtLeast(0)
+            val maxY = (screenHeight - height).coerceAtLeast(0)
+            if (virtualDisplayLastX != NO_SAVED_WINDOW_POSITION && virtualDisplayLastY != NO_SAVED_WINDOW_POSITION) {
+                // 重建（任务结束销毁后补建、服务重启）沿用用户最后摆放的位置，并夹回当前屏幕内。
+                x = virtualDisplayLastX.coerceIn(0, maxX)
+                y = virtualDisplayLastY.coerceIn(0, maxY)
+            } else {
+                // 首次出现才用默认位置：水平居中，垂直落在状态栏下方一段距离，避开顶部超级岛。
+                x = ((screenWidth - width) / 2)
+                y = (screenHeight * 0.18f).toInt()
+            }
             windowAnimations = 0
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
         }
@@ -928,6 +983,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_ABS_MIN_HEIGHT_DP = 160
         /** 小窗重建冷却，避免失败时每帧重建 ComposeView 卡死主线程。 */
         const val VIRTUAL_DISPLAY_SHOW_COOLDOWN_MS = 500L
+        /** 尚未记录过窗口位置：新建时用默认居中布局。 */
+        const val NO_SAVED_WINDOW_POSITION = Int.MIN_VALUE
         /** 标题栏 34 + 底栏 32 + 内边距 + 外投影留白(上下各 12) 的总高。 */
         const val VIRTUAL_DISPLAY_CHROME_DP = 114
         /** 收起为侧边栏时的窄条比例（宽≈默认宽的 1/4，高约占屏高 1/3）。 */

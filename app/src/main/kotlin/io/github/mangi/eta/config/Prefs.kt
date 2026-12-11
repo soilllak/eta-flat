@@ -55,6 +55,10 @@ internal object Prefs {
         const val AGENT_VIRTUAL_DISPLAY_WINDOW_WIDTH = "agent_virtual_display_window_width"
         const val AGENT_VIRTUAL_DISPLAY_WINDOW_HEIGHT = "agent_virtual_display_window_height"
 
+        /** 虚拟屏悬浮小窗上次的左上角位置（像素），任务结束销毁重建后据此还原，避免回到默认居中。 */
+        const val AGENT_VIRTUAL_DISPLAY_WINDOW_X = "agent_virtual_display_window_x"
+        const val AGENT_VIRTUAL_DISPLAY_WINDOW_Y = "agent_virtual_display_window_y"
+
         /** 破甲（DeepSeek）总配置 JSON，见 [io.github.mangi.eta.data.model.PurgeSettings]。 */
         const val PURGE_SETTINGS_JSON = "purge_settings_json"
 
