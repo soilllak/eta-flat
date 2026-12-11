@@ -1058,7 +1058,7 @@ private fun SettingsPageContent(
                             startAction = { SettingsIcon(Icons.Rounded.TravelExplore) },
                             onClick = { onNavigate(AppRoute.WebToolsSettings) },
                         )
-                    }
+                    },
                     SettingsRowSpec(listOf(purgeTitle)) {
                         ArrowPreference(
                             title = purgeTitle,

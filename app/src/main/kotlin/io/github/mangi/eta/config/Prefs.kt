@@ -61,7 +61,7 @@ internal object Prefs {
         /** 内置提示词骨架（assets/purge/prompt-core.md 的预渲染结果）。 */
         const val PURGE_BUILTIN_CORE = "purge_builtin_core"
 
-        /** 内置场景库（assets/purge/scenes/*.md 的预渲染结果）。 */
+        /** 内置场景库（assets 里 purge 场景目录下全部 Markdown 的预渲染结果）。 */
         const val PURGE_BUILTIN_SCENES = "purge_builtin_scenes"
 
         /** 内置追加提示词（assets/purge/append.md）。 */
