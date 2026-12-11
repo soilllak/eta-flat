@@ -1,0 +1,92 @@
+name: Eta X 破甲版构建
+
+# 只产出内置破甲的 ".x" 变体（包名 io.github.mangi.eta.x）。
+# 与 build-x-flatpurge.yml 的区别：不依赖签名 Secrets，缺少发布证书时
+# 自动回退 debug 签名，保证任何人 fork 后都能一键出包自测。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/chat-flat-rich-ui
+    paths:
+      - "app/src/main/assets/purge/**"
+      - "app/src/main/kotlin/io/github/mangi/eta/agent/purge/**"
+      - "app/src/main/kotlin/io/github/mangi/eta/data/model/PurgeSettings.kt"
+      - "app/src/main/kotlin/io/github/mangi/eta/ui/screens/settings/PurgeSettingsScreen.kt"
+      - ".github/workflows/build-x-purge.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eta-x-purge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建 Eta .x（内置破甲）
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: 配置构建环境
+        uses: ./.github/actions/setup-build
+
+      - name: 还原发布证书（可选）
+        env:
+          ETA_RELEASE_KEYSTORE_BASE64: ${{ secrets.ETA_RELEASE_KEYSTORE_BASE64 }}
+          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
+          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
+          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ETA_RELEASE_KEYSTORE_BASE64" || \
+                -z "$ETA_RELEASE_STORE_PASSWORD" || \
+                -z "$ETA_RELEASE_KEY_ALIAS" || \
+                -z "$ETA_RELEASE_KEY_PASSWORD" ]]; then
+            echo "::notice::未配置发布证书 Secrets，本次使用 debug 签名出包（仅本机自测可用）。"
+            exit 0
+          fi
+          printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" \
+            | base64 --decode \
+            > "$RUNNER_TEMP/eta-release.jks"
+          {
+            echo "ETA_RELEASE_STORE_FILE=$RUNNER_TEMP/eta-release.jks"
+            echo "ETA_RELEASE_STORE_PASSWORD=$ETA_RELEASE_STORE_PASSWORD"
+            echo "ETA_RELEASE_KEY_ALIAS=$ETA_RELEASE_KEY_ALIAS"
+            echo "ETA_RELEASE_KEY_PASSWORD=$ETA_RELEASE_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: 构建 .x 变体
+        run: |
+          metadata_arg=()
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            metadata_arg=("-Peta.buildMetadata=${GITHUB_SHA::7}")
+          fi
+          ./gradlew --no-daemon --no-configuration-cache "${metadata_arg[@]}" \
+            :app:assembleX
+
+      - name: 校验并收集 APK
+        id: apk
+        run: |
+          set -e
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/x/*.apk)
+          if [[ ${#apks[@]} -ne 1 ]]; then
+            echo "::error::.x APK 数量异常（${#apks[@]}）。"
+            ls -la app/build/outputs/apk/ || true
+            exit 1
+          fi
+          apksigner_bin="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$apksigner_bin" verify --print-certs "${apks[0]}"
+          echo "path=${apks[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          path: ${{ steps.apk.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
