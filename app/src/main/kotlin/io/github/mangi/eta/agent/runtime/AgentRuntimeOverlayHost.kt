@@ -323,15 +323,6 @@ internal class AgentRuntimeOverlayHost(
                     VirtualDisplayController.setUserControlling(false)
                     onResume()
                 },
-                onFullscreen = ::requestFullscreenVirtualDisplay,
-                // 左上角横线：走与拖到屏幕边缘一致的收起效果（吸附成半隐藏图标）。
-                onCollapse = ::dockVirtualDisplayFromButton,
-                onClose = {
-                    // 用户主动关闭：抑制当前会话自动重弹，直到虚拟屏出现新会话。
-                    virtualDisplayDismissed = true
-                    virtualDisplayWindowShown.value = false
-                    removeVirtualDisplayWindow()
-                },
                 onExpand = ::expandVirtualDisplayWindow,
                 collapsed = virtualDisplayCollapsed.value,
                 edgeDockedSide = virtualDisplayEdgeDocked.value,

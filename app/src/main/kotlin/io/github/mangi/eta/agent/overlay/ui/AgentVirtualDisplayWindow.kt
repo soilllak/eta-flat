@@ -28,9 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,16 +54,15 @@ import io.github.mangi.eta.R
 import io.github.mangi.eta.agent.virtualdisplay.VirtualDisplaySnapshot
 import io.github.mangi.eta.agent.virtualdisplay.VirtualTouchEffect
 import kotlin.math.hypot
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * HyperOS 风格独立虚拟屏悬浮小窗。
  *
- * 原本虚拟屏画布内嵌在顶部胶囊的展开面板里；这里把它拆成一个可以自由拖动、
- * 可一键全屏、可单独关闭的独立悬浮窗，行为对齐 HyperOS / 系统级小窗：
- * - 顶部标题栏：应用名 + 接管状态，右侧「全屏」「关闭」按钮；整条标题栏可拖动。
+ * 原本虚拟屏画布内嵌在顶部胶囊的展开面板里；这里把它拆成一个可以自由拖动的
+ * 独立悬浮窗，行为对齐 HyperOS / 系统级小窗：
+ * - 画布直接贴合窗口内缘，底部操作栏与画布左右对齐，并可拖动窗口。
  * - 中部画布：与虚拟屏等比例，手指可直接点按/滑动接管，点击光效保留。
  * - 底部操作栏：接管/继续 一键切换。
  */
@@ -77,9 +73,6 @@ internal fun AgentVirtualDisplayWindow(
     isPaused: Boolean,
     onTakeOver: () -> Unit,
     onResumeAuto: () -> Unit,
-    onFullscreen: () -> Unit,
-    onCollapse: () -> Unit,
-    onClose: () -> Unit,
     onExpand: () -> Unit,
     collapsed: Boolean,
     /** 贴边吸附态：0 无，-1 左边缘，1 右边缘。 */
@@ -146,75 +139,6 @@ internal fun AgentVirtualDisplayWindow(
                 shape = frameShape,
             ),
     ) {
-        // ── 可拖动标题栏 ─────────────────────────────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (surfaceStyle.isDark) 0.05f else 0.16f),
-                        1f to Color.Transparent,
-                    ),
-                )
-                .draggableTitleBar(
-                    onDrag = onDrag,
-                    onChangeDragging = { dragging = it },
-                    onDragEnd = onDragEnd,
-                )
-                .padding(start = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 左侧横线：按下收起为侧边栏条（不再只是拖动把手）。
-            Box(
-                modifier = Modifier
-                    .size(width = 26.dp, height = 26.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onCollapse,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(16.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(accent.copy(alpha = 0.6f)),
-                )
-            }
-            Spacer(Modifier.width(6.dp))
-            val title = if (snapshot.appName.isNotBlank()) {
-                snapshot.appName
-            } else {
-                stringResource(R.string.overlay_virtual_canvas_auto)
-            }
-            Text(
-                text = title,
-                color = MiuixTheme.colorScheme.onSurface,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            WindowIconButton(
-                icon = Icons.Rounded.OpenInFull,
-                label = stringResource(R.string.overlay_virtual_fullscreen),
-                tint = MiuixTheme.colorScheme.onSurface,
-                onClick = onFullscreen,
-            )
-            // 「×」为真正关闭（销毁小窗）；收起为侧边栏请按左侧横线。
-            WindowIconButton(
-                icon = Icons.Rounded.Close,
-                label = stringResource(R.string.overlay_virtual_close),
-                tint = MiuixTheme.colorScheme.error,
-                onClick = onClose,
-            )
-        }
-
         // ── 画布 ────────────────────────────────────────────────────────
         Box(
             modifier = Modifier
@@ -260,7 +184,12 @@ internal fun AgentVirtualDisplayWindow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(32.dp)
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = CanvasInset)
+                .draggableTitleBar(
+                    onDrag = onDrag,
+                    onChangeDragging = { dragging = it },
+                    onDragEnd = onDragEnd,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val modeLabel = stringResource(
@@ -507,7 +436,7 @@ internal fun AgentVirtualDisplaySidebarBar(
     }
 }
 
-/** 标题栏拖动：位移实时回调给宿主，由宿主更新窗口 LayoutParams。 */
+/** 底部操作栏拖动：位移实时回调给宿主，由宿主更新窗口 LayoutParams。 */
 private fun Modifier.draggableTitleBar(
     onDrag: (Float, Float) -> Unit,
     onChangeDragging: (Boolean) -> Unit,
@@ -582,33 +511,6 @@ private fun Modifier.canvasGestureHandler(
         }
     },
 )
-
-@Composable
-private fun WindowIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            modifier = Modifier.size(15.dp),
-            tint = tint,
-        )
-    }
-}
 
 @Composable
 private fun WindowTextPill(
