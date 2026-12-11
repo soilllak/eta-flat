@@ -317,7 +317,8 @@ internal class AgentRuntimeOverlayHost(
                     onResume()
                 },
                 onFullscreen = ::requestFullscreenVirtualDisplay,
-                onCollapse = ::collapseVirtualDisplayWindow,
+                // 左上角横线：走与拖到屏幕边缘一致的收起效果（吸附成半隐藏图标）。
+                onCollapse = ::dockVirtualDisplayFromButton,
                 onClose = {
                     // 用户主动关闭：抑制当前会话自动重弹，直到虚拟屏出现新会话。
                     virtualDisplayDismissed = true
@@ -478,37 +479,47 @@ internal class AgentRuntimeOverlayHost(
      * 只有一个边缘的 1/6 厚度内才吸附，避免误触。
      */
     private fun settleVirtualDisplayEdgeDock() {
+        val lp = virtualDisplayParams ?: return
+        if (virtualDisplayCollapsed.value) return
+        if (virtualDisplayEdgeDocked.value != 0) return
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        // 判定放宽：窗口任一横坐标进入屏幕两侧的「触发带」即收起，不用拖到过界。
+        // 左侧：窗口右边界进入左侧触发带；右侧：窗口左边界进入右侧触发带。
+        val triggerBand = (screenWidth * VIRTUAL_DISPLAY_EDGE_TRIGGER_RATIO).toInt()
+        val side = when {
+            lp.x + lp.width <= triggerBand -> -1
+            lp.x >= screenWidth - triggerBand -> 1
+            else -> 0
+        }
+        if (side != 0) dockVirtualDisplayToEdge(side)
+    }
+
+    /** 把窗口吸附成贴边半隐藏图标。[side] -1 左边缘，1 右边缘。 */
+    private fun dockVirtualDisplayToEdge(side: Int) {
         val wm = windowManager ?: return
         val view = virtualDisplayView ?: return
         val lp = virtualDisplayParams ?: return
-        if (virtualDisplayCollapsed.value) return
+        if (side == 0) return
         val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
             ?.currentWindowMetrics
         val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
         val screenHeight = metrics?.bounds?.height() ?: serviceContext.resources.displayMetrics.heightPixels
-        // 判定条件：窗口中心越过屏幕边缘（即一半以上在屏幕外）就收起。
-        val centerX = lp.x + lp.width / 2
-        val side = when {
-            centerX <= 0 -> -1
-            centerX >= screenWidth -> 1
-            else -> 0
-        }
-        if (side == 0) {
-            if (virtualDisplayEdgeDocked.value != 0) {
-                virtualDisplayEdgeDocked.value = 0
-                updateVirtualDisplayWindowBounds()
-            }
-            return
-        }
         // 记录展开态位置，供撤销吸附时还原。
-        virtualDisplayExpandedX = if (side < 0) dpToPx(VIRTUAL_DISPLAY_EDGE_INSET_DP) else screenWidth - dpToPx(VIRTUAL_DISPLAY_MINI_WIDTH_DP) - dpToPx(VIRTUAL_DISPLAY_EDGE_INSET_DP)
+        val (expandedWidth, _) = virtualDisplayWindowSizePx()
+        virtualDisplayExpandedX = if (side < 0) {
+            dpToPx(VIRTUAL_DISPLAY_EDGE_INSET_DP)
+        } else {
+            (screenWidth - expandedWidth - dpToPx(VIRTUAL_DISPLAY_EDGE_INSET_DP)).coerceAtLeast(0)
+        }
         virtualDisplayExpandedY = lp.y
         virtualDisplayEdgeDocked.value = side
         val miniWidth = dpToPx(VIRTUAL_DISPLAY_MINI_WIDTH_DP)
         val miniHeight = dpToPx(VIRTUAL_DISPLAY_MINI_HEIGHT_DP)
         lp.width = miniWidth
         lp.height = miniHeight
-        // 贴边时窗口一半探出屏幕外：左侧窗口 x = -宽/2，右侧 x = 屏宽 - 宽/2。
+        // 一半探出屏幕外：左侧 x = -宽/2，右侧 x = 屏宽 - 宽/2。
         lp.x = if (side < 0) -(miniWidth / 2) else screenWidth - (miniWidth / 2)
         lp.y = lp.y.coerceIn(0, (screenHeight - miniHeight).coerceAtLeast(0))
         runCatching { wm.updateViewLayout(view, lp) }.onFailure { throwable ->
@@ -516,6 +527,16 @@ internal class AgentRuntimeOverlayHost(
                 "Agent runtime virtual display edge dock failed: type=${throwable.safeLogType()}"
             }
         }
+    }
+
+    /** 左上角横线点击：直接收起成贴边半图标，贴靠离窗口更近的一侧。 */
+    private fun dockVirtualDisplayFromButton() {
+        val lp = virtualDisplayParams ?: return
+        val metrics = (overlayContext().getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+            ?.currentWindowMetrics
+        val screenWidth = metrics?.bounds?.width() ?: serviceContext.resources.displayMetrics.widthPixels
+        val centerX = lp.x + lp.width / 2
+        dockVirtualDisplayToEdge(if (centerX < screenWidth / 2) -1 else 1)
     }
 
     /** 撤销贴边吸附：恢复到吸附前的窗口尺寸与位置。 */
@@ -813,6 +834,8 @@ internal class AgentRuntimeOverlayHost(
         const val VIRTUAL_DISPLAY_SIDEBAR_HEIGHT_RATIO = 0.16f
         /** 贴边吸附判定距离、迷你图标尺寸、贴边内缩、拖动探出量。 */
         const val VIRTUAL_DISPLAY_EDGE_SNAP_DP = 24
+        /** 贴边触发的横向范围：屏幕两侧各占屏宽的比例（越大越容易触发）。 */
+        const val VIRTUAL_DISPLAY_EDGE_TRIGGER_RATIO = 0.30f
         const val VIRTUAL_DISPLAY_MINI_WIDTH_DP = 44
         const val VIRTUAL_DISPLAY_MINI_HEIGHT_DP = 96
         const val VIRTUAL_DISPLAY_EDGE_INSET_DP = 12
