@@ -85,7 +85,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.glass.Tune
 import top.yukonga.miuix.kmp.icon.glass.SettingsFill
 import top.yukonga.miuix.kmp.icon.glass.SecurityStatus
-import top.yukonga.miuix.kmp.icon.glass.SearchCleanup
+import top.yukonga.miuix.kmp.icon.glass.Clear
 import top.yukonga.miuix.kmp.icon.glass.Search
 import top.yukonga.miuix.kmp.icon.glass.Refresh
 import top.yukonga.miuix.kmp.icon.glass.Pin
@@ -97,7 +97,6 @@ import top.yukonga.miuix.kmp.icon.glass.Edit
 import top.yukonga.miuix.kmp.icon.glass.Delete
 import top.yukonga.miuix.kmp.icon.glass.Computer
 import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.Check
 import top.yukonga.miuix.kmp.icon.glass.Add
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShadows
@@ -591,7 +590,7 @@ internal fun ConversationPaneBottomDock(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(
-                                                imageVector = MiuixIcons.Glass.SearchCleanup,
+                                                imageVector = MiuixIcons.Glass.Clear,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(18.dp),
                                                 tint = colors.onSurfaceVariantActions,
@@ -907,7 +906,7 @@ private fun PaneDockActionButtons(
 
 @Composable
 private fun PaneDockCircleButton(
-    icon: VariableSymbol,
+    icon: ImageVector,
     contentDescription: String,
     showBadge: Boolean,
     enabled: Boolean,
