@@ -1674,4 +1674,10 @@
   <string name="project_section_title">项目</string>
   <string name="project_show_less">收起</string>
   <string name="project_show_more">展开其余 %1$d 条</string>
+  <string name="conversation_select_all">全选</string>
+  <string name="conversation_deselect_all">取消全选</string>
+  <plurals name="conversation_selected_count">
+  <string name="conversation_select_title">选择对话</string>
+  <string name="project_move_batch_action">移动</string>
+  <plurals name="conversation_batch_delete_action">
 </resources>

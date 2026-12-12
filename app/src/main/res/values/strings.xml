@@ -1693,4 +1693,10 @@
   <string name="project_section_title">Projects</string>
   <string name="project_show_less">Show less</string>
   <string name="project_show_more">Show %1$d more</string>
+  <string name="conversation_select_all">Select all</string>
+  <string name="conversation_deselect_all">Deselect all</string>
+  <plurals name="conversation_selected_count">
+  <string name="conversation_select_title">Select conversations</string>
+  <string name="project_move_batch_action">Move</string>
+  <plurals name="conversation_batch_delete_action">
 </resources>
