@@ -4,6 +4,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -28,9 +29,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -57,9 +57,10 @@ import io.github.mangi.eta.ui.components.TopLayerState
 import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
-    val PaneMaxWidth = 340.dp
-    val PaneWidthFraction = 0.84f
-    const val ChatScrimAlpha = 0.16f
+    val PaneMaxWidth = 360.dp
+    val PaneWidthFraction = 0.75f
+    val PaneCornerRadius = 48.dp
+    val PaneShadowElevation = 12.dp
     const val SettleDampingRatio = 1f
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
@@ -247,17 +248,20 @@ fun ConversationSidePaneScaffold(
                         onOpenCharacters = onOpenCharacters,
                         onOpenPermissions = onOpenPermissions,
                         modifier = Modifier
+                            .graphicsLayer {
+                                shape = RoundedCornerShape(
+                                    topEnd = ConversationPaneMetrics.PaneCornerRadius,
+                                    bottomEnd = ConversationPaneMetrics.PaneCornerRadius,
+                                )
+                                clip = true
+                                shadowElevation = ConversationPaneMetrics.PaneShadowElevation.toPx()
+                            }
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()
                             .then(if (!isRevealed) Modifier.clearAndSetSemantics {} else Modifier),
                     )
                     Box(
                         modifier = Modifier.fillMaxSize()
-                            .drawWithContent {
-                                drawContent()
-                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
-                                drawRect(Color.Black, alpha = ConversationPaneMetrics.ChatScrimAlpha * progress)
-                            }
                             .background(MiuixTheme.colorScheme.background),
                     ) {
                         Box(
@@ -290,11 +294,11 @@ fun ConversationSidePaneScaffold(
                     Constraints.fixed(constraints.maxWidth, constraints.maxHeight),
                 )
                 layout(constraints.maxWidth, constraints.maxHeight) {
-                    // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
+                    // 聊天页保持原位，侧栏从左侧覆盖上来；侧栏置于上层并带圆角与投影。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
+                    page.placeWithLayer(0, 0)
                     panel.placeWithLayer(offset - panel.width, 0)
-                    page.placeWithLayer(offset, 0)
                 }
             }
         }
