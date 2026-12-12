@@ -68,10 +68,13 @@ private object ConversationPaneMetrics {
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
     /**
-     * 侧栏推出时聊天舞台绕「屏幕最右侧那条竖线」旋转的角度（度）。
-     * 负值：右缘那条线固定不动，页面左缘随侧栏推出被甩向下方。
+     * 侧栏推出时聊天舞台绕「屏幕最右侧那条竖线」做的 3D 旋转角度（度）。
+     * 这是绕竖直 Y 轴的俯视旋转（rotationY），不是屏幕平面内的倾斜：
+     * 从上往下看，页面右侧那条边当轴，页面向后（远离观察者）转，左侧因此被透视压小。
      */
-    const val ChatTiltDegrees = -12f
+    const val ChatTiltDegrees = 22f
+    /** 透视相机距离（dp）。越小透视越强，左侧压缩越明显。 */
+    const val ChatCameraDistanceDp = 240
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
     const val ChatTiltCornerDp = 20
     const val ChatTiltShadowDp = 14
@@ -277,9 +280,8 @@ fun ConversationSidePaneScaffold(
                             .graphicsLayer {
                                 val progress = revealProgress
                                 if (progress > 0.001f) {
-                                    // 轴＝屏幕上最右侧那条竖线（x = 屏宽）。
-                                    // 聊天页被侧栏整体右推了 offset，所以这条线在页面自身坐标里的
-                                    // 比例是 (宽 - offset) / 宽。轴钉在那里，右缘固定不动，左缘甩开。
+                                    // 轴＝屏幕上最右侧那条竖线（x = 屏宽）：页面被侧栏推开 offset，
+                                    // 这条线在页面自身坐标里的比例是 (宽 - offset) / 宽。
                                     val offsetPx = paneDragState.offset.takeIf { !it.isNaN() } ?: 0f
                                     val pivot = if (size.width > 0f) {
                                         (1f - offsetPx / size.width).coerceIn(0f, 1f)
@@ -287,7 +289,10 @@ fun ConversationSidePaneScaffold(
                                         1f
                                     }
                                     transformOrigin = TransformOrigin(pivot, 0.5f)
-                                    rotationZ = ConversationPaneMetrics.ChatTiltDegrees * progress
+                                    // 绕竖直 Y 轴旋转（俯视），不是平面内 rotationZ。
+                                    rotationY = ConversationPaneMetrics.ChatTiltDegrees * progress
+                                    cameraDistance =
+                                        ConversationPaneMetrics.ChatCameraDistanceDp.dp.toPx()
                                     clip = true
                                     shape = RoundedCornerShape(
                                         topStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
