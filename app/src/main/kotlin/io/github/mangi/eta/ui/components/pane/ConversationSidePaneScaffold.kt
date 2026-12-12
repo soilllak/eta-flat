@@ -273,10 +273,10 @@ fun ConversationSidePaneScaffold(
                             .graphicsLayer {
                                 val progress = revealProgress
                                 if (progress > 0.001f) {
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                    rotationY = -10f * progress
-                                    rotationX = 6f * progress
-                                    cameraDistance = 1000.dp.toPx()
+                                    transformOrigin = TransformOrigin(1f, 0.5f)
+                                    rotationY = 34f * progress
+                                    rotationX = 0f
+                                    cameraDistance = 520.dp.toPx()
                                 }
                             },
                     ) {
