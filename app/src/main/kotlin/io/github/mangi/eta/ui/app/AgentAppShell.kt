@@ -45,7 +45,6 @@ import io.github.mangi.eta.ui.components.ChatImagePreviewHost
 import io.github.mangi.eta.ui.components.chat.shell.ChatBackgroundLayer
 import io.github.mangi.eta.ui.components.pane.ConversationSidePaneScaffold
 import io.github.mangi.eta.ui.components.pane.ConversationPaneWallpaperLayer
-import io.github.mangi.eta.ui.components.pane.LocalConversationPaneRevealProgress
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
 import io.github.mangi.eta.ui.components.RoleplayChatUi
 import io.github.mangi.eta.ui.components.TopBarBackButton
@@ -147,9 +146,7 @@ internal fun AgentAppShell(
         val appearance = LocalAppearanceSettings.current
         val chatBg = appearance.chatBackground
         val useFlatHomeShell = currentRoute is AppRoute.Home && shellMode == ChatShellMode.FlatMinimal
-        val paneRevealProgress = LocalConversationPaneRevealProgress.current
         val sidebarWallpaperActive = useFlatHomeShell &&
-            paneRevealProgress > 0.01f &&
             chatBg.type == ChatBackgroundType.NONE
         val hasCustomHomeBg = useFlatHomeShell &&
             (chatBg.type != ChatBackgroundType.NONE || sidebarWallpaperActive)
@@ -175,7 +172,7 @@ internal fun AgentAppShell(
         Box(modifier = Modifier.fillMaxSize()) {
             if (sidebarWallpaperActive) {
                 ConversationPaneWallpaperLayer(
-                    progress = paneRevealProgress,
+                    progress = 1f,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (chatBg.type != ChatBackgroundType.NONE && !useLiquidGlassHome) {

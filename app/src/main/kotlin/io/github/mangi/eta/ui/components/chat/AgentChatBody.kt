@@ -101,7 +101,6 @@ import io.github.mangi.eta.ui.state.AgentConversationRevisionReducer
 import io.github.mangi.eta.ui.components.chat.shell.ChatShellMode
 import io.github.mangi.eta.ui.components.chat.shell.FlatScrollToBottomButton
 import io.github.mangi.eta.ui.components.chat.shell.LocalChatShellMode
-import io.github.mangi.eta.ui.components.pane.LocalConversationPaneRevealProgress
 import io.github.mangi.eta.ui.components.chat.shell.rememberFlatChatPalette
 import io.github.mangi.eta.ui.components.chat.shell.resolveChatMessageCardBorder
 import io.github.mangi.eta.ui.components.chat.shell.resolveChatMessageCardSurface
@@ -476,7 +475,6 @@ private fun AgentChatScaffold(
     val flatShell = LocalChatShellMode.current == ChatShellMode.FlatMinimal
     val appearance = LocalAppearanceSettings.current
     val paneWallpaperActive = flatShell &&
-        LocalConversationPaneRevealProgress.current > 0.01f &&
         appearance.chatBackground.type == ChatBackgroundType.NONE
     val useLiquidGlass = flatShell &&
         !paneWallpaperActive &&
@@ -907,7 +905,6 @@ internal fun AgentConversationMessages(
     val flatShell = LocalChatShellMode.current == ChatShellMode.FlatMinimal
     val appearance = LocalAppearanceSettings.current
     val paneWallpaperActive = flatShell && !assistantOverlay &&
-        LocalConversationPaneRevealProgress.current > 0.01f &&
         appearance.chatBackground.type == ChatBackgroundType.NONE
     val hasCustomBg = flatShell && !assistantOverlay &&
         (appearance.chatBackground.type != ChatBackgroundType.NONE || paneWallpaperActive)
@@ -1323,7 +1320,6 @@ private fun AgentChatBottomBar(
     val flatPalette = if (flatShell) rememberFlatChatPalette() else null
     val appearance = LocalAppearanceSettings.current
     val paneWallpaperActive = flatShell &&
-        LocalConversationPaneRevealProgress.current > 0.01f &&
         appearance.chatBackground.type == ChatBackgroundType.NONE
     val hasCustomBg = flatShell &&
         (appearance.chatBackground.type != ChatBackgroundType.NONE || paneWallpaperActive)

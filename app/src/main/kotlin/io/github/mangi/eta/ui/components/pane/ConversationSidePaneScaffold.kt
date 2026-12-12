@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -226,7 +227,6 @@ fun ConversationSidePaneScaffold(
         ) {
             // 两个槽位并排测量和放置，由同一位移推移；不在聊天内容下面叠放侧栏。
             // 侧栏保留组合，避免每次起手重新创建列表和搜索框。
-            CompositionLocalProvider(LocalConversationPaneRevealProgress provides revealProgress) {
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
@@ -269,7 +269,16 @@ fun ConversationSidePaneScaffold(
                     )
                     Box(
                         modifier = Modifier.fillMaxSize()
-                            .background(MiuixTheme.colorScheme.background),
+                            .background(MiuixTheme.colorScheme.background)
+                            .graphicsLayer {
+                                val progress = revealProgress
+                                if (progress > 0.001f) {
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                    rotationY = -10f * progress
+                                    rotationX = 6f * progress
+                                    cameraDistance = 1000.dp.toPx()
+                                }
+                            },
                     ) {
                         Box(
                             modifier = Modifier
@@ -307,7 +316,6 @@ fun ConversationSidePaneScaffold(
                     page.placeWithLayer(0, 0)
                     panel.placeWithLayer(offset - panel.width, 0)
                 }
-            }
             }
         }
         if (fallbackTopLayer != null) {
