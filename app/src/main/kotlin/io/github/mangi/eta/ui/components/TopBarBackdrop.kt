@@ -36,6 +36,11 @@ internal fun TopBarBackdrop(
     backdropAlpha: (() -> Float)? = null,
     content: @Composable () -> Unit,
 ) {
+    val alphaModifier = if (backdropAlpha != null) {
+        Modifier.graphicsLayer { alpha = backdropAlpha().coerceIn(0f, 1f) }
+    } else {
+        Modifier
+    }
     val background = if (progressiveBackdrop != null) {
         val scale = scrimAlphaScale.coerceIn(0f, 1f)
         val tint = remember(backgroundColor, scale) {
@@ -52,6 +57,7 @@ internal fun TopBarBackdrop(
             )
         }
         captureModifier
+            .then(alphaModifier)
             .progressiveTextureBlur(
                 backdrop = progressiveBackdrop,
                 shape = RectangleShape,
@@ -64,16 +70,10 @@ internal fun TopBarBackdrop(
                 drawRect(brush = scrimBrush)
             }
     } else {
-        Modifier.background(fallbackBrush)
+        alphaModifier.background(fallbackBrush)
     }
     TopBarBackdropLayout(
-        modifier = modifier.then(
-            if (backdropAlpha != null) {
-                Modifier.graphicsLayer { alpha = backdropAlpha().coerceIn(0f, 1f) }
-            } else {
-                Modifier
-            },
-        ),
+        modifier = modifier,
         backgroundHeight = { height ->
             if (progressiveBackdrop != null) height + 20.dp.roundToPx()
             else height + GlassTopAppBarDefaults.BandOverhang.roundToPx()
@@ -106,10 +106,14 @@ internal fun BottomBarBackdrop(
     }
     Box(
         modifier = modifier
-            .then(captureModifier)
-            .then(alphaModifier)
-            .background(fallbackBrush),
+            .then(captureModifier),
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .then(alphaModifier)
+                .background(fallbackBrush),
+        )
         content()
     }
 }
