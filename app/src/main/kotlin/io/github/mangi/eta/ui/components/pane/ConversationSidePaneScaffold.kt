@@ -67,8 +67,8 @@ private object ConversationPaneMetrics {
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
-    /** 侧栏推出时聊天舞台沿右边缘轴的倾斜角度（度）。负值让左端下沉、右端保持，与参考效果一致。 */
-    const val ChatTiltDegrees = -4.5f
+    /** 侧栏推出时聊天舞台沿右侧竖轴的倾斜角度（度）。负值让左端下沉、右端保持，与参考效果一致。 */
+    const val ChatTiltDegrees = -7.5f
     /** 倾斜同时的轻微后仰缩放，模拟上层卡片被推开的景深。 */
     const val ChatTiltScale = 0.985f
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
@@ -276,11 +276,13 @@ fun ConversationSidePaneScaffold(
                             .graphicsLayer {
                                 val progress = revealProgress
                                 if (progress > 0.001f) {
-                                    // 轴固定在「屏幕右边缘」而不是页面自身右边缘：页面被推开后
-                                    // 自身右缘已在屏外，用它做轴会让可见区域位移过大。
+                                    // 轴落在「聊天界面可见部分的右边缘」那条竖线上：
+                                    // 聊天卡片被侧栏推开了 offset，所以屏幕右缘在卡片自身坐标里的
+                                    // 位置是 (宽 - offset) / 宽。用它做轴，右缘固定、左缘下沉；
+                                    // 侧栏在这一层之上绘制，会把卡片的左溢出一并盖住。
                                     val offsetPx = paneDragState.offset.takeIf { !it.isNaN() } ?: 0f
                                     val pivot = if (size.width > 0f) {
-                                        (1f - offsetPx / size.width).coerceIn(0f, 0.80f)
+                                        (1f - offsetPx / size.width).coerceIn(0f, 1f)
                                     } else {
                                         1f
                                     }
@@ -338,8 +340,10 @@ fun ConversationSidePaneScaffold(
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
-                    panel.placeWithLayer(offset - panel.width, 0)
+                    // 聊天舞台先放置、侧栏后放置：侧栏始终盖在倾斜后的聊天卡片之上，
+                    // 否则卡片左下角会越过侧栏边界，看起来像绕屏幕中间在转。
                     page.placeWithLayer(offset, 0)
+                    panel.placeWithLayer(offset - panel.width, 0)
                 }
             }
         }
