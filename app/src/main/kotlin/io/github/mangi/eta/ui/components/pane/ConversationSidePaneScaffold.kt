@@ -67,8 +67,8 @@ private object ConversationPaneMetrics {
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
-    /** 侧栏推出时聊天舞台沿右侧竖轴的倾斜角度（度）。负值让左端下沉、右端保持，与参考效果一致。 */
-    const val ChatTiltDegrees = -7.5f
+    /** 侧栏推出时聊天舞台沿右侧竖轴的倾斜角度（度）。正值顺时针：右缘固定，左缘上抬、下缘外张。 */
+    const val ChatTiltDegrees = 7.5f
     /** 倾斜同时的轻微后仰缩放，模拟上层卡片被推开的景深。 */
     const val ChatTiltScale = 0.985f
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
