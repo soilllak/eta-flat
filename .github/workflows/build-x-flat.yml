@@ -1,0 +1,91 @@
+name: Eta X Flat Build
+
+# 产出设备上使用的 `io.github.mangi.eta.x` 变体：本分支没有声明 x flavor，
+# 这里在 CI 里把 applicationId 与版本号改成 .x 再构建，产物用发布证书签名，
+# 可直接覆盖安装到已装同包名的设备上。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/chat-flat-rich-ui
+    paths:
+      - ".github/workflows/build-x-flat.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eta-x-flat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建 Eta .x（flat UI）
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 配置构建环境
+        uses: ./.github/actions/setup-build
+
+      - name: 还原发布证书
+        env:
+          ETA_RELEASE_KEYSTORE_BASE64: ${{ secrets.ETA_RELEASE_KEYSTORE_BASE64 }}
+          ETA_RELEASE_STORE_PASSWORD: ${{ secrets.ETA_RELEASE_STORE_PASSWORD }}
+          ETA_RELEASE_KEY_ALIAS: ${{ secrets.ETA_RELEASE_KEY_ALIAS }}
+          ETA_RELEASE_KEY_PASSWORD: ${{ secrets.ETA_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ETA_RELEASE_KEYSTORE_BASE64" || -z "$ETA_RELEASE_STORE_PASSWORD" ||
+                -z "$ETA_RELEASE_KEY_ALIAS" || -z "$ETA_RELEASE_KEY_PASSWORD" ]]; then
+            echo "::error::缺少 Release 签名 Secrets。"
+            exit 1
+          fi
+          printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/eta-release.jks"
+          {
+            echo "ETA_RELEASE_STORE_FILE=$RUNNER_TEMP/eta-release.jks"
+          } >> "$GITHUB_ENV"
+
+      - name: 切换为 .x 变体
+        run: |
+          sed -i 's/applicationId = "io.github.mangi.eta"/applicationId = "io.github.mangi.eta.x"/' app/build.gradle.kts
+          sed -i 's/versionName = "4.3.0"/versionName = "4.3.0-x"/' app/build.gradle.kts
+          sed -i 's/versionCode = 2026120802/versionCode = 2026121201/' app/build.gradle.kts
+          grep -nE 'applicationId|versionCode =|versionName =' app/build.gradle.kts | head -5
+
+      - name: 构建 Release APK
+        run: |
+          metadata_arg=()
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            metadata_arg=(-Peta.buildMetadata="${GITHUB_SHA::7}")
+          fi
+          ./gradlew --no-daemon --no-configuration-cache --stacktrace \
+            "${metadata_arg[@]}" :app:assembleRelease
+
+      - name: 校验并收集 APK
+        id: apk
+        run: |
+          set -e
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [[ ${#apks[@]} -ne 1 ]]; then
+            echo "::error::Release APK 数量异常（${#apks[@]}）。"
+            ls -R app/build/outputs/apk || true
+            exit 1
+          fi
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$signer" verify --print-certs "${apks[0]}"
+          echo "apk_path=${apks[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: eta-x-flat
+          path: ${{ steps.apk.outputs.apk_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
