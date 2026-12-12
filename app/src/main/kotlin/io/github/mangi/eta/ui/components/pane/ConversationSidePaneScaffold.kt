@@ -68,11 +68,11 @@ private object ConversationPaneMetrics {
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
     /**
-     * 侧栏推出时聊天舞台绕「屏幕最右侧那条竖线」做的 3D 旋转角度（度）。
-     * 这是绕竖直 Y 轴的俯视旋转（rotationY），不是屏幕平面内的倾斜：
-     * 从上往下看，页面右侧那条边当轴，页面向后（远离观察者）转，左侧因此被透视压小。
+     * 侧栏推出时聊天舞台绕「右侧那条竖线」向内倒的角度（度）。
+     * 这是绕竖直 Y 轴的 3D 旋转（rotationY）：轴固定不动，页面整体向屏幕内侧转，
+     * 左侧随之远离观察者、被透视压小。取负值即为“向内”。
      */
-    const val ChatTiltDegrees = 24f
+    const val ChatTiltDegrees = -24f
     /** 透视相机距离（dp）。越小透视越强，左侧压缩越明显。 */
     const val ChatCameraDistanceDp = 180
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
