@@ -48,6 +48,9 @@ jobs:
           printf '%s' "$ETA_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/eta-release.jks"
           {
             echo "ETA_RELEASE_STORE_FILE=$RUNNER_TEMP/eta-release.jks"
+            echo "ETA_RELEASE_STORE_PASSWORD=$ETA_RELEASE_STORE_PASSWORD"
+            echo "ETA_RELEASE_KEY_ALIAS=$ETA_RELEASE_KEY_ALIAS"
+            echo "ETA_RELEASE_KEY_PASSWORD=$ETA_RELEASE_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
       - name: 切换为 .x 变体
@@ -78,7 +81,14 @@ jobs:
             exit 1
           fi
           signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          "$signer" verify --print-certs "${apks[0]}"
+          certs="$("$signer" verify --print-certs "${apks[0]}")"
+          printf '%s\n' "$certs"
+          # 只有拿到发布证书才算合格：缺少 Secrets 时 AGP 会静默回退 debug 签名，
+          # 而 debug keystore 是每次 runner 现生成的，签名一变就没法覆盖安装。
+          if printf '%s' "$certs" | grep -q "CN=Android Debug"; then
+            echo "::error::APK 被 debug 证书签名，请检查 ETA_RELEASE_* Secrets 是否注入到构建步骤。"
+            exit 1
+          fi
           echo "apk_path=${apks[0]}" >> "$GITHUB_OUTPUT"
 
       - name: 上传 APK
