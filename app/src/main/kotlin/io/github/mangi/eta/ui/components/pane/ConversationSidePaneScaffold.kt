@@ -68,10 +68,10 @@ private object ConversationPaneMetrics {
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
     /**
-     * 侧栏推出时聊天舞台绕「自身右边缘那条竖线」旋转的角度（度）。
-     * 负值＝视觉逆时针：右缘固定，顶边左端下沉，形成参考图里聊天页向右上倾斜的姿态。
+     * 侧栏推出时聊天舞台绕「屏幕最右侧那条竖线」旋转的角度（度）。
+     * 负值：右缘那条线固定不动，页面左缘随侧栏推出被甩向下方。
      */
-    const val ChatTiltDegrees = -18f
+    const val ChatTiltDegrees = -12f
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
     const val ChatTiltCornerDp = 20
     const val ChatTiltShadowDp = 14
@@ -277,10 +277,16 @@ fun ConversationSidePaneScaffold(
                             .graphicsLayer {
                                 val progress = revealProgress
                                 if (progress > 0.001f) {
-                                    // 轴＝聊天页面自身右边缘那条竖线（页面坐标 1f, 0.5f）。
-                                    // 页面已被侧栏整体右推，右缘可能在屏外，但旋转轴仍钉在这条边上，
-                                    // 于是屏幕上看到的姿态就是「右缘固定、左上角随侧栏推出而下沉」。
-                                    transformOrigin = TransformOrigin(1f, 0.5f)
+                                    // 轴＝屏幕上最右侧那条竖线（x = 屏宽）。
+                                    // 聊天页被侧栏整体右推了 offset，所以这条线在页面自身坐标里的
+                                    // 比例是 (宽 - offset) / 宽。轴钉在那里，右缘固定不动，左缘甩开。
+                                    val offsetPx = paneDragState.offset.takeIf { !it.isNaN() } ?: 0f
+                                    val pivot = if (size.width > 0f) {
+                                        (1f - offsetPx / size.width).coerceIn(0f, 1f)
+                                    } else {
+                                        1f
+                                    }
+                                    transformOrigin = TransformOrigin(pivot, 0.5f)
                                     rotationZ = ConversationPaneMetrics.ChatTiltDegrees * progress
                                     clip = true
                                     shape = RoundedCornerShape(
