@@ -1696,9 +1696,15 @@
   <string name="conversation_select_all">Select all</string>
   <string name="conversation_deselect_all">Deselect all</string>
   <plurals name="conversation_selected_count">
+    <item quantity="one">%d selected</item>
+    <item quantity="other">%d selected</item>
+  </plurals>
   <string name="conversation_select_title">Select conversations</string>
   <string name="project_move_batch_action">Move</string>
   <plurals name="conversation_batch_delete_action">
+    <item quantity="one">Delete (%d)</item>
+    <item quantity="other">Delete (%d)</item>
+  </plurals>
   <string name="project_name_label">Project name</string>
   <string name="project_name_placeholder">Enter project name…</string>
   <string name="project_working_dir_label">Working directory</string>

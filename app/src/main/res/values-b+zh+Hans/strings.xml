@@ -1677,9 +1677,13 @@
   <string name="conversation_select_all">全选</string>
   <string name="conversation_deselect_all">取消全选</string>
   <plurals name="conversation_selected_count">
+    <item quantity="other">已选 %d 项</item>
+  </plurals>
   <string name="conversation_select_title">选择对话</string>
   <string name="project_move_batch_action">移动</string>
   <plurals name="conversation_batch_delete_action">
+    <item quantity="other">删除（%d）</item>
+  </plurals>
   <string name="project_name_label">项目名称</string>
   <string name="project_name_placeholder">输入项目名称…</string>
   <string name="project_working_dir_label">工作目录</string>
