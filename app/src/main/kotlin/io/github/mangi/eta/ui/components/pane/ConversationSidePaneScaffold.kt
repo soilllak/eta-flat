@@ -61,7 +61,8 @@ import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
     val PaneMaxWidth = 320.dp
-    val PaneWidthFraction = 0.74f
+    /** 侧栏占屏比例：按录屏量得约 59%，右侧留出 4 成给聊天页。 */
+    val PaneWidthFraction = 0.59f
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
     const val SettleStiffness = 146f
