@@ -254,7 +254,8 @@ fun ConversationSidePaneScaffold(
                                     bottomEnd = ConversationPaneMetrics.PaneCornerRadius,
                                 )
                                 clip = true
-                                shadowElevation = ConversationPaneMetrics.PaneShadowElevation.toPx()
+                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
+                                shadowElevation = ConversationPaneMetrics.PaneShadowElevation.toPx() * progress
                             }
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()
