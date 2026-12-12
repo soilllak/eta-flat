@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * 侧边栏专用品牌矢量标识；功能与操作图标统一复用 `MiuixIcons.Symbol`。
+ * 侧边栏专用品牌矢量标识；功能与操作图标统一复用 `MiuixIcons.Glass`。
  */
 internal object ConversationPaneIcons {
     /**
