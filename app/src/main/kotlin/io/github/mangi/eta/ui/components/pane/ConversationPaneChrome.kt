@@ -122,6 +122,12 @@ internal object ConversationPanelMetrics {
     val DockIconSize = 20.dp
     val NewChatIconSize = 19.dp
 
+    val WorkbenchCornerRadius = 22.dp
+    val WorkbenchRowMinHeight = 46.dp
+    val WorkbenchIconSize = 24.dp
+    val WorkbenchRowHorizontalPadding = 16.dp
+    val WorkbenchIconGap = 12.dp
+
     val ShortcutRowHeight = 46.dp
     // MiuixIcons.Symbol 视口四周带安全边距，22.dp 渲染对应约 17.dp 光学主体，匹配 15.5.sp 标题。
     val ShortcutIconSize = 22.dp
@@ -700,7 +706,7 @@ private fun PaneSelectionBottomBar(
     }
     val moveLabel = stringResource(R.string.project_move_batch_action)
     val deleteLabel = if (selectedCount > 0) {
-        pluralStringResource(R.plurals.conversation_batch_delete_action, selectedCount, selectedCount)
+        stringResource(R.string.conversation_batch_delete_action, selectedCount)
     } else {
         stringResource(R.string.action_delete)
     }

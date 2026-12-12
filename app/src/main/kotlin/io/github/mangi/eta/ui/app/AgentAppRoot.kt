@@ -64,6 +64,7 @@ import io.github.mangi.eta.data.model.Project
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
 import io.github.mangi.eta.ui.screens.settings.AppIconSettingsScreen
+import io.github.mangi.eta.ui.screens.settings.PurgeSettingsScreen
 import io.github.mangi.eta.ui.screens.settings.SelfHelpDoctorScreen
 import io.github.mangi.eta.ui.screens.settings.TokenUsageScreen
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
@@ -1032,6 +1033,9 @@ fun AgentAppRoot(
                     }
                     entry<AppRoute.TokenUsage>(swipeDismiss = activeSwipeDismiss) {
                         TokenUsageScreen(onBack = ::popRoute)
+                    }
+                    entry<AppRoute.PurgeSettings>(swipeDismiss = activeSwipeDismiss) {
+                        PurgeSettingsScreen(onBack = ::popRoute)
                     }
                     entry<AppRoute.SelfHelpDoctor>(swipeDismiss = activeSwipeDismiss) {
                         SelfHelpDoctorScreen(
