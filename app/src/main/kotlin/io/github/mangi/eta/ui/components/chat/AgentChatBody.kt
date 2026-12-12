@@ -2,7 +2,6 @@ package io.github.mangi.eta.ui.components.chat
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -1705,15 +1704,10 @@ private fun FlatEmptyChatState(
     val cardSurface = resolveChatMessageCardSurface(chatBg, palette.isDark)
     val cardBorder = resolveChatMessageCardBorder(chatBg, palette.isDark)
     val panelShape = RoundedCornerShape(20.dp)
-    // 输入法弹出后可用高度被键盘吃掉大半，欢迎卡片再按底部对齐就会压到输入框上。
-    // 编辑态把整张卡片淡出并向下轻移，同时禁用点击，只留输入框本身。
+    // 键盘弹出后可用高度被键盘吃掉大半，卡片继续贴底就会被抬起的输入框压住。
+    // 编辑态改为居中对齐并收起建议项，卡片本体始终保留，不会被直接隐藏。
     val flatDensity = LocalDensity.current
     val imeVisibleInEmptyState = WindowInsets.ime.getBottom(flatDensity) > 0
-    val emptyCardVisibility by animateFloatAsState(
-        targetValue = if (imeVisibleInEmptyState) 0f else 1f,
-        animationSpec = tween(durationMillis = 160),
-        label = "flat_empty_card_ime",
-    )
     // 柔和渐变下不包硬白盒；仅相册图片壁纸且用户开启卡片底板时，才叠一层轻雾透底保证字迹清楚。
     val emptyCardSurface = if (chatBg.type == ChatBackgroundType.CUSTOM_IMAGE && cardSurface != null) {
         cardSurface.copy(alpha = (cardSurface.alpha * 0.86f).coerceAtMost(0.78f))
@@ -1725,7 +1719,7 @@ private fun FlatEmptyChatState(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.Bottom,
+        verticalArrangement = if (imeVisibleInEmptyState) Arrangement.Center else Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
         val innerModifier = if (emptyCardSurface != null) {
@@ -1741,12 +1735,7 @@ private fun FlatEmptyChatState(
                 .padding(bottom = 8.dp)
         }
 
-        Column(
-            modifier = innerModifier.graphicsLayer {
-                alpha = emptyCardVisibility
-                translationY = (1f - emptyCardVisibility) * 18.dp.toPx()
-            },
-        ) {
+        Column(modifier = innerModifier) {
             Text(
                 text = stringResource(R.string.ui_how_can_i_help_you_e75391),
                 style = MiuixTheme.textStyles.title2.copy(
@@ -1758,7 +1747,7 @@ private fun FlatEmptyChatState(
             )
 
             AnimatedVisibility(
-                visible = showSuggestions,
+                visible = showSuggestions && !imeVisibleInEmptyState,
                 enter = fadeIn(tween(200)) + slideInVertically(
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
@@ -1780,7 +1769,7 @@ private fun FlatEmptyChatState(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = !imeVisibleInEmptyState) { onSuggestionClick(item.prompt) }
+                                .clickable { onSuggestionClick(item.prompt) }
                                 .padding(horizontal = 6.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

@@ -264,9 +264,6 @@ fun ConversationSidePaneScaffold(
                                 clip = true
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
                                 shadowElevation = ConversationPaneMetrics.PaneShadowElevation.toPx() * progress
-                                transformOrigin = TransformOrigin(1f, 0.5f)
-                                rotationY = 34f * sin(progress * PI.toFloat())
-                                cameraDistance = 520.dp.toPx()
                             }
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()
