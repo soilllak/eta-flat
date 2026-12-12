@@ -68,13 +68,12 @@ private object ConversationPaneMetrics {
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
     /**
-     * 侧栏推出时聊天舞台绕「右侧那条竖线」向内倒的角度（度）。
-     * 这是绕竖直 Y 轴的 3D 旋转（rotationY）：轴固定不动，页面整体向屏幕内侧转，
-     * 左侧随之远离观察者、被透视压小。取负值即为“向内”。
+     * 侧栏推出时聊天舞台绕「屏幕最右侧那条竖线」在平面内旋转的角度（度）。
+     * 取值按录屏实测：负值＝逆时针，页面顶边左低右高、右缘贴住那条竖线不动。
      */
-    const val ChatTiltDegrees = -34f
-    /** 透视相机距离（dp）。越小透视越强，左侧压缩越明显。 */
-    const val ChatCameraDistanceDp = 180
+    const val ChatTiltDegrees = -10f
+    /** 聊天页相对侧栏少推的比例：小于 1 时页面左缘压到侧栏下面，被侧栏盖住一条。 */
+    const val ChatPageLag = 0.90f
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
     const val ChatTiltCornerDp = 20
     const val ChatTiltShadowDp = 14
@@ -282,17 +281,16 @@ fun ConversationSidePaneScaffold(
                                 if (progress > 0.001f) {
                                     // 轴＝屏幕上最右侧那条竖线（x = 屏宽）：页面被侧栏推开 offset，
                                     // 这条线在页面自身坐标里的比例是 (宽 - offset) / 宽。
-                                    val offsetPx = paneDragState.offset.takeIf { !it.isNaN() } ?: 0f
+                                    val offsetPx = (paneDragState.offset.takeIf { !it.isNaN() } ?: 0f) *
+                                        ConversationPaneMetrics.ChatPageLag
                                     val pivot = if (size.width > 0f) {
                                         (1f - offsetPx / size.width).coerceIn(0f, 1f)
                                     } else {
                                         1f
                                     }
                                     transformOrigin = TransformOrigin(pivot, 0.5f)
-                                    // 绕竖直 Y 轴旋转（俯视），不是平面内 rotationZ。
-                                    rotationY = ConversationPaneMetrics.ChatTiltDegrees * progress
-                                    cameraDistance =
-                                        ConversationPaneMetrics.ChatCameraDistanceDp.dp.toPx()
+                                    // 平面内旋转：右缘贴住屏幕上那条竖线不动，顶边左低右高。
+                                    rotationZ = ConversationPaneMetrics.ChatTiltDegrees * progress
                                     clip = true
                                     shape = RoundedCornerShape(
                                         topStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
@@ -342,9 +340,9 @@ fun ConversationSidePaneScaffold(
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
-                    // 先放聊天页、后放侧栏：侧栏压在上层，向内倒下的聊天页被它盖住左侧一部分，
-                    // 只露出右边一条斜着退进去的窄带。
-                    page.placeWithLayer(offset, 0)
+                    // 聊天页比侧栏少推一点（ChatPageLag），它的左缘就滑到侧栏下面被盖住；
+                    // 侧栏后放置，始终压在上层。
+                    page.placeWithLayer((offset * ConversationPaneMetrics.ChatPageLag).toInt(), 0)
                     panel.placeWithLayer(offset - panel.width, 0)
                 }
             }
