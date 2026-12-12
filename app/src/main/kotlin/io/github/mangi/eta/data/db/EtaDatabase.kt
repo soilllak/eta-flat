@@ -299,6 +299,9 @@ internal abstract class EtaDatabase : RoomDatabase() {
         }
 
         internal val MIGRATION_33_34 = Migration(33, 34) { database ->
+            // 走过本分支旧 32→33 的设备已含 projects/project_id 但缺 token 账本：
+            // 必须在迁移内（Room schema 校验前）幂等补齐两张表。
+            ensureTokenUsageLedger(database)
             ensureProjectsSchema(database)
         }
 
