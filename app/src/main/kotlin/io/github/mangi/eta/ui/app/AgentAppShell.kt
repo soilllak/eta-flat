@@ -44,7 +44,6 @@ import io.github.mangi.eta.ui.components.AgentTopBarChatHeader
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
 import io.github.mangi.eta.ui.components.chat.shell.ChatBackgroundLayer
 import io.github.mangi.eta.ui.components.pane.ConversationSidePaneScaffold
-import io.github.mangi.eta.ui.components.pane.ConversationPaneWallpaperLayer
 import io.github.mangi.eta.ui.components.LocalChatImagePreviewer
 import io.github.mangi.eta.ui.components.RoleplayChatUi
 import io.github.mangi.eta.ui.components.TopBarBackButton
@@ -146,12 +145,8 @@ internal fun AgentAppShell(
         val appearance = LocalAppearanceSettings.current
         val chatBg = appearance.chatBackground
         val useFlatHomeShell = currentRoute is AppRoute.Home && shellMode == ChatShellMode.FlatMinimal
-        val sidebarWallpaperActive = useFlatHomeShell &&
-            chatBg.type == ChatBackgroundType.NONE
-        val hasCustomHomeBg = useFlatHomeShell &&
-            (chatBg.type != ChatBackgroundType.NONE || sidebarWallpaperActive)
+        val hasCustomHomeBg = useFlatHomeShell && chatBg.type != ChatBackgroundType.NONE
         val useLiquidGlassHome = useFlatHomeShell &&
-            !sidebarWallpaperActive &&
             appearance.chatChromeStyle == ChatChromeStyle.LIQUID_GLASS &&
             isRuntimeShaderSupported()
         // 首页顶栏高度固定，不参与折叠；未绑定顶栏的滚动行为会吞掉聊天列表的单向滑动。
@@ -170,12 +165,7 @@ internal fun AgentAppShell(
             null
         }
         Box(modifier = Modifier.fillMaxSize()) {
-            if (sidebarWallpaperActive) {
-                ConversationPaneWallpaperLayer(
-                    progress = 1f,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else if (chatBg.type != ChatBackgroundType.NONE && !useLiquidGlassHome) {
+            if (chatBg.type != ChatBackgroundType.NONE && !useLiquidGlassHome) {
                 ChatBackgroundLayer(
                     settings = chatBg,
                     modifier = Modifier.fillMaxSize(),

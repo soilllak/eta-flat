@@ -1557,4 +1557,18 @@
   <string name="photo_picker_fallback_title">系統相片選擇器異常</string>
   <string name="photo_picker_fallback_summary">無法從系統相片選擇器讀取該圖片（常見於系統垃圾清理破壞了媒體快取）。可改用備用文件選擇器選圖，或直接在系統相簿點選「分享 → Eta Flat」傳送。</string>
   <string name="photo_picker_fallback_action">改用備用選擇器</string>
+  <string name="action_multi_select">多選</string>
+  <string name="conversation_section_history">歷史對話</string>
+  <string name="project_create">新建專案</string>
+  <string name="project_delete">刪除專案</string>
+  <string name="project_edit">編輯專案</string>
+  <string name="project_empty_chats">暫無對話，點右側 + 開始</string>
+  <string name="project_hub_open_files">檔案</string>
+  <string name="project_hub_open_terminal">終端</string>
+  <string name="project_move_action">移動到專案</string>
+  <string name="project_new_chat_desc">在「%1$s」中新建對話</string>
+  <string name="project_remove_action">移出專案</string>
+  <string name="project_section_title">專案</string>
+  <string name="project_show_less">收起</string>
+  <string name="project_show_more">展開其餘 %1$d 則</string>
 </resources>

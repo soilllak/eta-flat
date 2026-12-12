@@ -1660,4 +1660,18 @@
   <string name="photo_picker_fallback_title">系统照片选择器异常</string>
   <string name="photo_picker_fallback_summary">无法从系统照片选择器读取该图片（常见于系统垃圾清理破坏了媒体缓存）。可改用备用文档选择器选图，或直接在系统相册点「分享 → Eta Flat」发送。</string>
   <string name="photo_picker_fallback_action">改用备用选择器</string>
+  <string name="action_multi_select">多选</string>
+  <string name="conversation_section_history">历史对话</string>
+  <string name="project_create">新建项目</string>
+  <string name="project_delete">删除项目</string>
+  <string name="project_edit">编辑项目</string>
+  <string name="project_empty_chats">暂无对话，点右侧 + 开始</string>
+  <string name="project_hub_open_files">文件</string>
+  <string name="project_hub_open_terminal">终端</string>
+  <string name="project_move_action">移动到项目</string>
+  <string name="project_new_chat_desc">在「%1$s」中新建对话</string>
+  <string name="project_remove_action">移出项目</string>
+  <string name="project_section_title">项目</string>
+  <string name="project_show_less">收起</string>
+  <string name="project_show_more">展开其余 %1$d 条</string>
 </resources>
