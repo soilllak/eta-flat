@@ -1577,4 +1577,35 @@
   <string name="conversation_select_title">選擇對話</string>
   <string name="project_move_batch_action">移動</string>
   <plurals name="conversation_batch_delete_action">
+  <string name="project_name_label">專案名稱</string>
+  <string name="project_name_placeholder">輸入專案名稱…</string>
+  <string name="project_working_dir_label">工作目錄</string>
+  <string name="project_working_dir_new_workspace">新建目錄</string>
+  <string name="project_working_dir_existing_workspace">已有工作區</string>
+  <string name="project_working_dir_android">本機路徑</string>
+  <string name="project_working_dir_add">新增資料夾（可選）</string>
+  <string name="project_working_dir_hint">綁定目錄後，終端與檔案工具預設定位到此目錄，並自動讀取根目錄 AGENTS.md</string>
+  <string name="project_working_dir_workspace_name_placeholder">輸入 /workspace 下的目錄名稱</string>
+  <string name="project_working_dir_android_placeholder">輸入本機資料夾路徑</string>
+  <string name="project_working_dir_android_example">例如 /storage/emulated/0/Projects/app</string>
+  <string name="project_working_dir_linux_preview">Linux · %1$s</string>
+  <string name="project_create_confirm">建立</string>
+  <string name="project_working_dir_shared_mounts">已設定共享目錄</string>
+  <string name="project_working_dir_existing_list">工作區已有目錄</string>
+  <string name="project_working_dir_clear">移除目錄綁定</string>
+  <string name="project_hub_guide_detected">已識別 %1$s</string>
+  <string name="project_empty_topic_hint">相關對話集中收納在這裡，隨時切換繼續</string>
+  <string name="project_move_sheet_title">移動到專案</string>
+  <string name="project_move_sheet_create_new">新建專案並移入</string>
+  <string name="project_move_sheet_remove">移出專案（回到歷史對話）</string>
+  <string name="project_move_sheet_empty">還沒有專案，先建一個把相關對話歸攏在一起</string>
+  <string name="project_save_failed">儲存專案失敗</string>
+  <plurals name="project_conversation_count">
+    <item quantity="other">%1$d 則對話</item>
+  </plurals>
+  <string name="project_delete_failed">刪除專案失敗</string>
+  <string name="project_moved_toast">已移動到「%1$s」</string>
+  <string name="project_removed_toast">已移出專案</string>
+  <string name="project_delete_confirm_title">刪除專案「%1$s」？</string>
+  <string name="project_delete_confirm_message">專案內的對話將移回歷史對話，不會刪除任何訊息，也不會刪除裝置上的本機資料夾。</string>
 </resources>

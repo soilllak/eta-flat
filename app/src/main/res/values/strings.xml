@@ -1699,4 +1699,36 @@
   <string name="conversation_select_title">Select conversations</string>
   <string name="project_move_batch_action">Move</string>
   <plurals name="conversation_batch_delete_action">
+  <string name="project_name_label">Project name</string>
+  <string name="project_name_placeholder">Enter project name…</string>
+  <string name="project_working_dir_label">Working directory</string>
+  <string name="project_working_dir_new_workspace">New in workspace</string>
+  <string name="project_working_dir_existing_workspace">Workspace</string>
+  <string name="project_working_dir_android">Local path</string>
+  <string name="project_working_dir_add">Attach a folder (optional)</string>
+  <string name="project_working_dir_hint">Bind a workspace or local folder so terminal, file tools, and AGENTS.md apply automatically</string>
+  <string name="project_working_dir_workspace_name_placeholder">Folder name under /workspace</string>
+  <string name="project_working_dir_android_placeholder">Enter local folder path</string>
+  <string name="project_working_dir_android_example">Example: /storage/emulated/0/Projects/app</string>
+  <string name="project_working_dir_linux_preview">Linux · %1$s</string>
+  <string name="project_create_confirm">Create</string>
+  <string name="project_working_dir_shared_mounts">Shared folders</string>
+  <string name="project_working_dir_existing_list">Existing workspace folders</string>
+  <string name="project_working_dir_clear">Remove folder</string>
+  <string name="project_hub_guide_detected">%1$s active</string>
+  <string name="project_empty_topic_hint">Related conversations stay organized together here</string>
+  <string name="project_move_sheet_title">Move to project</string>
+  <string name="project_move_sheet_create_new">New project and move</string>
+  <string name="project_move_sheet_remove">Remove from project (back to history)</string>
+  <string name="project_move_sheet_empty">No projects yet. Create one to organize related chats.</string>
+  <string name="project_save_failed">Could not save project</string>
+  <plurals name="project_conversation_count">
+    <item quantity="one">%1$d chat</item>
+    <item quantity="other">%1$d chats</item>
+  </plurals>
+  <string name="project_delete_failed">Could not delete project</string>
+  <string name="project_moved_toast">Moved to %1$s</string>
+  <string name="project_removed_toast">Removed from project</string>
+  <string name="project_delete_confirm_title">Delete \"%1$s\"?</string>
+  <string name="project_delete_confirm_message">Conversations in this project will return to chat history. No files or folders on your device will be deleted.</string>
 </resources>

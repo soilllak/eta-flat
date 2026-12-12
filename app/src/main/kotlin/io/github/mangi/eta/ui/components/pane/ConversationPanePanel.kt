@@ -414,7 +414,7 @@ internal fun ConversationPanePanel(
                             }
 
                             if (!isSearching) {
-                                if (state.projects.isNotEmpty()) item(key = "section-projects") {
+                                item(key = "section-projects") {
                                     PaneSectionHeader(
                                         label = stringResource(R.string.project_section_title),
                                         isFirstSection = pinnedConversations.isEmpty(),
@@ -454,7 +454,7 @@ internal fun ConversationPanePanel(
                                         } else null,
                                     )
                                 }
-                                if (projectsExpanded && state.projects.isNotEmpty()) {
+                                if (projectsExpanded) {
                                     if (state.projects.isEmpty()) {
                                         item(key = "project_create_row") {
                                             PaneCreateProjectRow(
