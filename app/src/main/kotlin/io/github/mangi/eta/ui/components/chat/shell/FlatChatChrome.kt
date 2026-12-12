@@ -165,6 +165,7 @@ internal fun FlatTopBarContainer(
                 ),
             )
         }
+        else -> Modifier
     }
     Box(
         modifier = modifier
