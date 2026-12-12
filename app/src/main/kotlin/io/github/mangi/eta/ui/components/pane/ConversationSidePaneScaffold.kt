@@ -60,19 +60,20 @@ import io.github.mangi.eta.ui.components.TopLayerState
 import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
-    val PaneMaxWidth = 340.dp
-    val PaneWidthFraction = 0.84f
+    val PaneMaxWidth = 320.dp
+    val PaneWidthFraction = 0.74f
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
-    /** 侧栏推出时聊天舞台沿右侧竖轴的倾斜角度（度）。正值顺时针：右缘固定，左缘上抬、下缘外张。 */
-    const val ChatTiltDegrees = 7.5f
-    /** 倾斜同时的轻微后仰缩放，模拟上层卡片被推开的景深。 */
-    const val ChatTiltScale = 0.985f
+    /**
+     * 侧栏推出时聊天舞台绕「自身右边缘那条竖线」旋转的角度（度）。
+     * 负值＝视觉逆时针：右缘固定，顶边左端下沉，形成参考图里聊天页向右上倾斜的姿态。
+     */
+    const val ChatTiltDegrees = -18f
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
-    const val ChatTiltCornerDp = 18
+    const val ChatTiltCornerDp = 20
     const val ChatTiltShadowDp = 14
 }
 
@@ -276,21 +277,11 @@ fun ConversationSidePaneScaffold(
                             .graphicsLayer {
                                 val progress = revealProgress
                                 if (progress > 0.001f) {
-                                    // 轴落在「聊天界面可见部分的右边缘」那条竖线上：
-                                    // 聊天卡片被侧栏推开了 offset，所以屏幕右缘在卡片自身坐标里的
-                                    // 位置是 (宽 - offset) / 宽。用它做轴，右缘固定、左缘下沉；
-                                    // 侧栏在这一层之上绘制，会把卡片的左溢出一并盖住。
-                                    val offsetPx = paneDragState.offset.takeIf { !it.isNaN() } ?: 0f
-                                    val pivot = if (size.width > 0f) {
-                                        (1f - offsetPx / size.width).coerceIn(0f, 1f)
-                                    } else {
-                                        1f
-                                    }
-                                    transformOrigin = TransformOrigin(pivot, 0.5f)
+                                    // 轴＝聊天页面自身右边缘那条竖线（页面坐标 1f, 0.5f）。
+                                    // 页面已被侧栏整体右推，右缘可能在屏外，但旋转轴仍钉在这条边上，
+                                    // 于是屏幕上看到的姿态就是「右缘固定、左上角随侧栏推出而下沉」。
+                                    transformOrigin = TransformOrigin(1f, 0.5f)
                                     rotationZ = ConversationPaneMetrics.ChatTiltDegrees * progress
-                                    val sc = 1f - (1f - ConversationPaneMetrics.ChatTiltScale) * progress
-                                    scaleX = sc
-                                    scaleY = sc
                                     clip = true
                                     shape = RoundedCornerShape(
                                         topStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
@@ -340,10 +331,10 @@ fun ConversationSidePaneScaffold(
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
-                    // 聊天舞台先放置、侧栏后放置：侧栏始终盖在倾斜后的聊天卡片之上，
-                    // 否则卡片左下角会越过侧栏边界，看起来像绕屏幕中间在转。
-                    page.placeWithLayer(offset, 0)
+                    // 先放侧栏、后放聊天页：聊天页在上层，倾斜后的左缘会压过侧栏右缘，
+                    // 形成参考图里那条斜着盖过来的聊天页边缘；侧栏左侧内容仍在原位不受影响。
                     panel.placeWithLayer(offset - panel.width, 0)
+                    page.placeWithLayer(offset, 0)
                 }
             }
         }
