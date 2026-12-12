@@ -4,7 +4,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -32,8 +31,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -60,24 +57,13 @@ import io.github.mangi.eta.ui.components.TopLayerState
 import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
-    val PaneMaxWidth = 360.dp
-    /** 侧栏占屏比例：录屏里侧栏右缘在 77% 附近。 */
-    val PaneWidthFraction = 0.76f
+    val PaneMaxWidth = 340.dp
+    val PaneWidthFraction = 0.84f
     const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
     const val SettlePositionThresholdFraction = 0.5f
-    /**
-     * 聊天页绕「自己左边缘那条竖线」（贴着侧栏右缘）翻转的角度（度）。
-     * 负值让页面右侧朝观察者张开：顶边右端上抬、底边右端下沉，右缘被放大推出屏幕。
-     */
-    const val ChatSwingDegrees = -28f
-    /** 透视相机距离（dp），决定翻转的纵深强度和边缘补圆角。 */
-    const val ChatSwingCameraDp = 420
-    /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
-    const val ChatTiltCornerDp = 20
-    const val ChatTiltShadowDp = 14
 }
 
 @Composable
@@ -155,13 +141,6 @@ fun ConversationSidePaneScaffold(
             derivedStateOf {
                 val offset = paneDragState.offset
                 !offset.isNaN() && offset > 0.5f
-            }
-        }
-        // 侧栏推出进度（0 关闭 → 1 展开）：驱动聊天舞台绕右边缘的倾斜，跟随手指连续变化。
-        val revealProgress by remember(paneDragState, paneWidthPx) {
-            derivedStateOf {
-                val offset = paneDragState.offset
-                if (offset.isNaN()) 0f else conversationPaneMotion(offset, paneWidthPx).progress
             }
         }
         val panelListState = rememberLazyListState()
@@ -274,25 +253,6 @@ fun ConversationSidePaneScaffold(
                     )
                     Box(
                         modifier = Modifier.fillMaxSize()
-                            // 侧栏推出时，聊天页绕「自己左边缘那条竖线」翻转（贴着侧栏右缘的那条线）：
-                            // 页面右侧朝观察者张开，顶边右端抬起、底边右端下沉，右缘被推出屏幕外。
-                            .graphicsLayer {
-                                val progress = revealProgress
-                                if (progress > 0.001f) {
-                                    // 轴＝页面左边缘：页面已被侧栏推开 offset，左缘正好压在侧栏右缘上。
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                    rotationY = ConversationPaneMetrics.ChatSwingDegrees * progress
-                                    cameraDistance =
-                                        ConversationPaneMetrics.ChatSwingCameraDp.dp.toPx()
-                                    clip = true
-                                    shape = RoundedCornerShape(
-                                        topStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
-                                        bottomStart = (ConversationPaneMetrics.ChatTiltCornerDp * progress).dp,
-                                    )
-                                    shadowElevation =
-                                        ConversationPaneMetrics.ChatTiltShadowDp.dp.toPx() * progress
-                                }
-                            }
                             .drawWithContent {
                                 drawContent()
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
@@ -333,9 +293,8 @@ fun ConversationSidePaneScaffold(
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
-                    // 侧栏在上层：聊天页翻转后左缘压在侧栏右缘下面，被盖住一小段。
-                    page.placeWithLayer(offset, 0)
                     panel.placeWithLayer(offset - panel.width, 0)
+                    page.placeWithLayer(offset, 0)
                 }
             }
         }
