@@ -26,6 +26,11 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,11 +68,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
 import top.yukonga.miuix.kmp.glass.GlassTextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.ChevronForward
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.FolderOutline
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -186,7 +186,7 @@ internal fun ProjectEditorSheet(
                     lineLimits = TextFieldLineLimits.SingleLine,
                     leadingIcon = {
                         Icon(
-                            imageVector = MiuixIcons.Glass.FolderOutline,
+                            imageVector = Icons.Rounded.Folder,
                             contentDescription = null,
                             modifier = Modifier
                                 .padding(start = 14.dp, end = 6.dp)
@@ -221,7 +221,7 @@ internal fun ProjectEditorSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Add,
+                            imageVector = Icons.Rounded.CreateNewFolder,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                             tint = colors.onSurfaceVariantSummary,
@@ -234,7 +234,7 @@ internal fun ProjectEditorSheet(
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
-                            imageVector = MiuixIcons.Glass.ChevronForward,
+                            imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                             tint = colors.onSurfaceVariantSummary.copy(alpha = 0.6f),
@@ -378,7 +378,7 @@ internal fun ProjectEditorSheet(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            imageVector = MiuixIcons.Glass.FolderOutline,
+                                            imageVector = Icons.Rounded.Folder,
                                             contentDescription = stringResource(R.string.project_working_dir_android),
                                             modifier = Modifier.size(20.dp),
                                             tint = colors.primary,
@@ -447,7 +447,7 @@ internal fun ProjectEditorSheet(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Glass.Close,
+                                imageVector = Icons.Rounded.RemoveCircleOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                                 tint = colors.onSurfaceVariantSummary,
@@ -638,7 +638,7 @@ private fun QuickPathChip(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(
-            imageVector = MiuixIcons.Glass.FolderOutline,
+            imageVector = Icons.Rounded.Folder,
             contentDescription = null,
             modifier = Modifier.size(14.dp),
             tint = fg,

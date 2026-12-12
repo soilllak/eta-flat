@@ -60,10 +60,13 @@ import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.CrashReportStore
 import io.github.mangi.eta.core.CrashReportSummary
 import io.github.mangi.eta.core.safeLogType
+import io.github.mangi.eta.data.model.Project
 import kotlinx.coroutines.withContext
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
+import io.github.mangi.eta.ui.screens.settings.AppIconSettingsScreen
+import io.github.mangi.eta.ui.screens.settings.SelfHelpDoctorScreen
+import io.github.mangi.eta.ui.screens.settings.TokenUsageScreen
 import io.github.mangi.eta.ui.screens.settings.AppearanceSettingsScreen
-import io.github.mangi.eta.ui.screens.settings.PurgeSettingsScreen
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.screens.settings.SettingsScreen
 import io.github.mangi.eta.ui.components.ChatImagePreviewHost
@@ -97,13 +100,13 @@ import io.github.mangi.eta.ui.screens.characters.CharacterMemoryScreen
 import io.github.mangi.eta.ui.screens.characters.CharacterPersonaScreen
 import io.github.mangi.eta.ui.screens.enhance.SystemEnhanceScreen
 import io.github.mangi.eta.ui.screens.home.AgentHomeScreen
-import io.github.mangi.eta.data.model.Project
-import io.github.mangi.eta.ui.screens.projects.MoveToProjectSheet
-import io.github.mangi.eta.ui.screens.projects.ProjectEditorSheet
 import io.github.mangi.eta.ui.screens.mcp.McpServerDetailScreen
 import io.github.mangi.eta.ui.screens.mcp.McpServersScreen
 import io.github.mangi.eta.ui.screens.memory.AgentMemoryScreen
 import io.github.mangi.eta.ui.screens.permissions.PermissionHealthScreen
+import io.github.mangi.eta.ui.screens.projects.MoveToProjectSheet
+import io.github.mangi.eta.ui.screens.projects.ProjectEditorSheet
+import io.github.mangi.eta.ui.screens.projects.ProjectEmptyChatState
 import io.github.mangi.eta.ui.screens.plugins.AgentPluginsScreen
 import io.github.mangi.eta.ui.screens.plugins.PluginDetailScreen
 import io.github.mangi.eta.ui.screens.plugins.PluginPanelScreen
@@ -222,9 +225,7 @@ fun AgentAppRoot(
     var conversationPaneOpen by rememberSaveable { mutableStateOf(false) }
     var conversationRenameTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
     var conversationDeleteTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
-    var conversationBulkDeleteTargets by remember { mutableStateOf<List<ConversationSummaryUi>?>(null) }
     var conversationExportTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
-    var conversationBulkDeleteConfirmed by remember { mutableStateOf<(() -> Unit)?>(null) }
     var projectEditorRequest by remember { mutableStateOf<ProjectEditorRequest?>(null) }
     var moveToProjectRequest by remember { mutableStateOf<MoveToProjectRequest?>(null) }
     var projectDeleteTarget by remember { mutableStateOf<Project?>(null) }
@@ -385,6 +386,7 @@ fun AgentAppRoot(
         content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit,
     ) {
         val isHome = route is AppRoute.Home
+        val currentProject = if (isHome) agentState.currentConversationProject else null
         val hasPermissionAttention = permissionHealth.permissionHealthState.items.any { item ->
             item.id in CorePermissionAttentionIds &&
                 (item.status == PermissionStatusUi.Missing || item.status == PermissionStatusUi.Warning)
@@ -420,10 +422,23 @@ fun AgentAppRoot(
             onConversationDelete = { conversation ->
                 conversationDeleteTarget = conversation
             },
-            onConversationsDelete = { conversations, onConfirmed ->
-                if (conversations.isNotEmpty()) {
-                    conversationBulkDeleteTargets = conversations
-                    conversationBulkDeleteConfirmed = onConfirmed
+            onConversationsBatchDelete = { ids ->
+                val browserKey = (backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey
+                val res = agentState.deleteConversations(ids)
+                if (browserKey != null && browserKey in ids) {
+                    navigator.popToHome()
+                }
+                val msg = when {
+                    res.deletedCount > 0 && res.skippedActiveCount > 0 ->
+                        resources.getString(R.string.conversation_batch_deleted_with_skipped, res.deletedCount, res.skippedActiveCount)
+                    res.deletedCount > 0 ->
+                        resources.getString(R.string.conversation_batch_deleted, res.deletedCount)
+                    res.skippedActiveCount > 0 ->
+                        resources.getString(R.string.conversation_batch_all_skipped)
+                    else -> null
+                }
+                if (msg != null) {
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
             },
             onCreateProject = {
@@ -446,7 +461,6 @@ fun AgentAppRoot(
                     projectDeleteTarget = project
                 }
             },
-            onOpenWorkspaceFiles = { pushRoute(AppRoute.Workspace) },
             onConversationMoveToProject = { conversation ->
                 moveToProjectRequest = MoveToProjectRequest(
                     conversations = listOf(conversation),
@@ -483,6 +497,17 @@ fun AgentAppRoot(
             onHomeModelSelected = agentState::selectModel,
             onOpenCharacter = {
                 agentState.homeState.roleplay?.let { pushRoute(AppRoute.CharacterDetail(it.characterId)) }
+            },
+            onHomeNewConversationInContext = if (isHome) {
+                { createConversation(projectId = currentProject?.id) }
+            } else null,
+            onEditCurrentProject = currentProject?.let { project ->
+                {
+                    projectEditorRequest = ProjectEditorRequest(
+                        editingProject = project,
+                        openAfterCreate = false,
+                    )
+                }
             },
         ) { padding ->
             Box(
@@ -522,6 +547,10 @@ fun AgentAppRoot(
             ) {
                     entry<AppRoute.Home>(swipeDismiss = activeSwipeDismiss) {
                         RoutedShell(route = AppRoute.Home, applyShellPadding = false) { shellPadding ->
+                            val activeProject = agentState.currentConversationProject
+                            val isBlankProjectDraft = activeProject != null &&
+                                agentState.homeState.messages.isEmpty() &&
+                                !agentState.homeState.hasEarlierMessages
                             AgentHomeScreen(
                                 state = agentState.homeState,
                                 modelPickerState = agentState.modelPickerState,
@@ -576,6 +605,9 @@ fun AgentAppRoot(
                                         AgentHomeAction.OpenPermissions -> pushRoute(AppRoute.Permissions)
                                         AgentHomeAction.OpenSystemEnhance -> pushRoute(AppRoute.SystemEnhance)
                                         AgentHomeAction.OpenSettings -> pushRoute(AppRoute.Settings)
+                                        AgentHomeAction.OpenAppearanceSettings -> pushRoute(AppRoute.AppearanceSettings)
+                                        AgentHomeAction.OpenTokenUsageDashboard -> pushRoute(AppRoute.TokenUsage)
+                                        is AgentHomeAction.PrefillDraft -> agentState.prefillDraft(action.text)
                                         AgentHomeAction.OpenBrowser -> openConversationBrowser()
                                         AgentHomeAction.ExpandRunTrace -> Unit
                                     }
@@ -605,11 +637,30 @@ fun AgentAppRoot(
                                         onOpenPanel = { pId, panelId ->
                                             pushRoute(AppRoute.PluginPanel(pId, panelId))
                                         },
-                                        onToast = { msg ->
-                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                        },
-                                    )
+                                            onToast = { msg ->
+                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            },
+                                        )
+                                    },
+                                emptyContent = activeProject?.let { project ->
+                                    { emptyModifier ->
+                                        ProjectEmptyChatState(
+                                            project = project,
+                                            onEditProject = {
+                                                projectEditorRequest = ProjectEditorRequest(
+                                                    editingProject = project,
+                                                    openAfterCreate = false,
+                                                )
+                                            },
+                                            onOpenWorkspaceFiles = { pushRoute(AppRoute.Workspace) },
+                                            onOpenTerminal = { pushRoute(AppRoute.Terminal) },
+                                            modifier = emptyModifier,
+                                        )
+                                    }
                                 },
+                                inputPlaceholderOverride = if (isBlankProjectDraft) {
+                                    stringResource(R.string.project_hub_input_placeholder, activeProject.name)
+                                } else null,
                             )
                         }
                     }
@@ -648,9 +699,6 @@ fun AgentAppRoot(
                     }
                     entry<AppRoute.WebToolsSettings>(swipeDismiss = activeSwipeDismiss) {
                         WebToolsSettingsScreen(onBack = ::popRoute)
-                    }
-                    entry<AppRoute.PurgeSettings>(swipeDismiss = activeSwipeDismiss) {
-                        PurgeSettingsScreen(onBack = ::popRoute)
                     }
                     entry<AppRoute.ImageGenSettings>(swipeDismiss = activeSwipeDismiss) {
                         ImageGenSettingsScreen(
@@ -862,7 +910,7 @@ fun AgentAppRoot(
                                             )
                                             "background" -> {
                                                 val pkg = context.packageName
-                                                val appLabel = resources.getString(R.string.app_name)
+                                                val appLabel = context.getString(R.string.app_name)
                                                 if (RootAccess.isGranted && Build.MANUFACTURER.lowercase() in setOf("oppo", "realme", "oneplus")) {
                                                     uiScope.launch(Dispatchers.IO) {
                                                         val cmdResult = runCatching {
@@ -974,7 +1022,26 @@ fun AgentAppRoot(
                         SpeechOssScreen(onBack = ::popRoute)
                     }
                     entry<AppRoute.AppearanceSettings>(swipeDismiss = activeSwipeDismiss) {
-                        AppearanceSettingsScreen(onBack = ::popRoute)
+                        AppearanceSettingsScreen(
+                            onBack = ::popRoute,
+                            onOpenAppIconSettings = { pushRoute(AppRoute.AppIconSettings) },
+                        )
+                    }
+                    entry<AppRoute.AppIconSettings>(swipeDismiss = activeSwipeDismiss) {
+                        AppIconSettingsScreen(onBack = ::popRoute)
+                    }
+                    entry<AppRoute.TokenUsage>(swipeDismiss = activeSwipeDismiss) {
+                        TokenUsageScreen(onBack = ::popRoute)
+                    }
+                    entry<AppRoute.SelfHelpDoctor>(swipeDismiss = activeSwipeDismiss) {
+                        SelfHelpDoctorScreen(
+                            onStartDoctorDiagnosis = { prompt ->
+                                createConversation()
+                                requestExecutionNotifications()
+                                agentState.sendCurrentMessage(prompt)
+                            },
+                            onBack = ::popRoute,
+                        )
                     }
                     entry<AppRoute.DataBackup>(swipeDismiss = activeSwipeDismiss) {
                         DataBackupScreen(
@@ -1223,41 +1290,147 @@ fun AgentAppRoot(
         )
     }
 
-    var retainedBulkDelete by remember { mutableStateOf<List<ConversationSummaryUi>>(emptyList()) }
-    conversationBulkDeleteTargets?.let { retainedBulkDelete = it }
-    val bulkDeleteCount = retainedBulkDelete.size
+    var retainedDeleteMessage by remember { mutableStateOf<MessageMutationTarget?>(null) }
+    messageDeleteTarget?.let { retainedDeleteMessage = it }
+    val deleteMessageSummary = retainedDeleteMessage?.let { target ->
+        if (target.laterTurnCount == 0) {
+            stringResource(R.string.conversation_delete_message_body)
+        } else {
+            pluralStringResource(
+                R.plurals.conversation_delete_later_turns,
+                target.laterTurnCount,
+                target.laterTurnCount,
+            )
+        }
+    }
     GlassDialog(
-        show = conversationBulkDeleteTargets != null,
+        show = messageDeleteTarget != null,
         backdrop = sceneBackdrop,
-        title = stringResource(R.string.conversation_selection_delete_title, bulkDeleteCount),
-        summary = stringResource(R.string.conversation_selection_delete_message),
-        onDismissRequest = {
-            conversationBulkDeleteTargets = null
-            conversationBulkDeleteConfirmed = null
-        },
-        onDismissFinished = {
-            if (conversationBulkDeleteTargets == null) retainedBulkDelete = emptyList()
-        },
+        title = stringResource(R.string.conversation_delete_message_title),
+        summary = deleteMessageSummary,
+        onDismissRequest = { messageDeleteTarget = null },
+        onDismissFinished = { if (messageDeleteTarget == null) retainedDeleteMessage = null },
     ) {
         DialogActions(
-            confirmText = stringResource(R.string.conversation_selection_delete_action, bulkDeleteCount),
+            confirmText = stringResource(R.string.action_delete),
             destructive = true,
-            onCancel = {
-                conversationBulkDeleteTargets = null
-                conversationBulkDeleteConfirmed = null
-            },
+            onCancel = { messageDeleteTarget = null },
             onConfirm = {
-                val targets = retainedBulkDelete
-                val browserSessionKey = (backStack.lastOrNull() as? AppRoute.Browser)?.sessionKey
-                if (browserSessionKey != null && targets.any { it.id == browserSessionKey }) {
-                    navigator.popToHome()
+                retainedDeleteMessage?.let { target ->
+                    agentState.deleteMessageTurn(target.messageId)
                 }
-                agentState.deleteConversations(targets.map { it.id })
-                conversationBulkDeleteConfirmed?.invoke()
-                conversationBulkDeleteConfirmed = null
-                conversationBulkDeleteTargets = null
+                messageDeleteTarget = null
             },
         )
+    }
+
+    var retainedRegenerate by remember { mutableStateOf<MessageMutationTarget?>(null) }
+    messageRegenerateTarget?.let { retainedRegenerate = it }
+    val regenerateSummary = retainedRegenerate?.let { target ->
+        if (target.laterTurnCount == 0) {
+            stringResource(R.string.conversation_regenerate_current_turn)
+        } else {
+            pluralStringResource(
+                R.plurals.conversation_regenerate_later_turns,
+                target.laterTurnCount,
+                target.laterTurnCount,
+            )
+        }
+    }
+    GlassDialog(
+        show = messageRegenerateTarget != null,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.conversation_regenerate_title),
+        summary = regenerateSummary,
+        onDismissRequest = { messageRegenerateTarget = null },
+        onDismissFinished = { if (messageRegenerateTarget == null) retainedRegenerate = null },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.action_regenerate),
+            destructive = true,
+            onCancel = { messageRegenerateTarget = null },
+            onConfirm = {
+                retainedRegenerate?.let { target ->
+                    agentState.regenerateMessage(target.messageId)
+                }
+                messageRegenerateTarget = null
+            },
+        )
+    }
+
+    val activeCrash = unreadCrash ?: retainedCrash
+    GlassDialog(
+        show = unreadCrash != null,
+        backdrop = sceneBackdrop,
+        title = stringResource(R.string.crash_resume_dialog_title),
+        summary = activeCrash?.let { summary ->
+            stringResource(R.string.crash_resume_dialog_summary, summary.headline)
+        },
+        onDismissRequest = {
+            CrashReportStore.markUnreadCrashHandled(context)
+            unreadCrash = null
+        },
+        onDismissFinished = { if (unreadCrash == null) retainedCrash = null },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(
+                    text = stringResource(R.string.crash_action_copy),
+                    onClick = {
+                        val report = activeCrash ?: return@TextButton
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                            ClipData.newPlainText("Eta Flat Crash Report", report.reportText),
+                        )
+                        Toast.makeText(
+                            context.applicationContext,
+                            context.getString(R.string.crash_copied_toast),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        CrashReportStore.markUnreadCrashHandled(context)
+                        unreadCrash = null
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = stringResource(R.string.crash_action_share),
+                    onClick = {
+                        val report = activeCrash ?: return@TextButton
+                        val shareIntent = CrashReportStore.createShareDiagnosticIntent(context, report.reportText)
+                        if (shareIntent != null) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(shareIntent, context.getString(R.string.crash_action_share)),
+                                )
+                            }.onFailure {
+                                Toast.makeText(
+                                    context.applicationContext,
+                                    context.getString(R.string.crash_share_failed),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                        CrashReportStore.markUnreadCrashHandled(context)
+                        unreadCrash = null
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            TextButton(
+                text = stringResource(R.string.crash_resume_dismiss),
+                onClick = {
+                    CrashReportStore.markUnreadCrashHandled(context)
+                    unreadCrash = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
     val activeEditor = projectEditorRequest
@@ -1385,149 +1558,6 @@ fun AgentAppRoot(
             },
         )
     }
-
-    var retainedDeleteMessage by remember { mutableStateOf<MessageMutationTarget?>(null) }
-    messageDeleteTarget?.let { retainedDeleteMessage = it }
-    val deleteMessageSummary = retainedDeleteMessage?.let { target ->
-        if (target.laterTurnCount == 0) {
-            stringResource(R.string.conversation_delete_message_body)
-        } else {
-            pluralStringResource(
-                R.plurals.conversation_delete_later_turns,
-                target.laterTurnCount,
-                target.laterTurnCount,
-            )
-        }
-    }
-    GlassDialog(
-        show = messageDeleteTarget != null,
-        backdrop = sceneBackdrop,
-        title = stringResource(R.string.conversation_delete_message_title),
-        summary = deleteMessageSummary,
-        onDismissRequest = { messageDeleteTarget = null },
-        onDismissFinished = { if (messageDeleteTarget == null) retainedDeleteMessage = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.action_delete),
-            destructive = true,
-            onCancel = { messageDeleteTarget = null },
-            onConfirm = {
-                retainedDeleteMessage?.let { target ->
-                    agentState.deleteMessageTurn(target.messageId)
-                }
-                messageDeleteTarget = null
-            },
-        )
-    }
-
-    var retainedRegenerate by remember { mutableStateOf<MessageMutationTarget?>(null) }
-    messageRegenerateTarget?.let { retainedRegenerate = it }
-    val regenerateSummary = retainedRegenerate?.let { target ->
-        if (target.laterTurnCount == 0) {
-            stringResource(R.string.conversation_regenerate_current_turn)
-        } else {
-            pluralStringResource(
-                R.plurals.conversation_regenerate_later_turns,
-                target.laterTurnCount,
-                target.laterTurnCount,
-            )
-        }
-    }
-    GlassDialog(
-        show = messageRegenerateTarget != null,
-        backdrop = sceneBackdrop,
-        title = stringResource(R.string.conversation_regenerate_title),
-        summary = regenerateSummary,
-        onDismissRequest = { messageRegenerateTarget = null },
-        onDismissFinished = { if (messageRegenerateTarget == null) retainedRegenerate = null },
-    ) {
-        DialogActions(
-            confirmText = stringResource(R.string.action_regenerate),
-            destructive = true,
-            onCancel = { messageRegenerateTarget = null },
-            onConfirm = {
-                retainedRegenerate?.let { target ->
-                    agentState.regenerateMessage(target.messageId)
-                }
-                messageRegenerateTarget = null
-            },
-        )
-    }
-
-    val activeCrash = unreadCrash ?: retainedCrash
-    GlassDialog(
-        show = unreadCrash != null,
-        backdrop = sceneBackdrop,
-        title = stringResource(R.string.crash_resume_dialog_title),
-        summary = activeCrash?.let { summary ->
-            stringResource(R.string.crash_resume_dialog_summary, summary.headline)
-        },
-        onDismissRequest = {
-            CrashReportStore.markUnreadCrashHandled(context)
-            unreadCrash = null
-        },
-        onDismissFinished = { if (unreadCrash == null) retainedCrash = null },
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(
-                    text = stringResource(R.string.crash_action_copy),
-                    onClick = {
-                        val report = activeCrash ?: return@TextButton
-                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
-                            ClipData.newPlainText("Eta Flat Crash Report", report.reportText),
-                        )
-                        Toast.makeText(
-                            context.applicationContext,
-                            resources.getString(R.string.crash_copied_toast),
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                        CrashReportStore.markUnreadCrashHandled(context)
-                        unreadCrash = null
-                    },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = stringResource(R.string.crash_action_share),
-                    onClick = {
-                        val report = activeCrash ?: return@TextButton
-                        val shareIntent = CrashReportStore.createShareDiagnosticIntent(context, report.reportText)
-                        if (shareIntent != null) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent.createChooser(shareIntent, resources.getString(R.string.crash_action_share)),
-                                )
-                            }.onFailure {
-                                Toast.makeText(
-                                    context.applicationContext,
-                                    resources.getString(R.string.crash_share_failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            }
-                        }
-                        CrashReportStore.markUnreadCrashHandled(context)
-                        unreadCrash = null
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            TextButton(
-                text = stringResource(R.string.crash_resume_dismiss),
-                onClick = {
-                    CrashReportStore.markUnreadCrashHandled(context)
-                    unreadCrash = null
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
 }
 
 private val CorePermissionAttentionIds = setOf(
@@ -1535,6 +1565,18 @@ private val CorePermissionAttentionIds = setOf(
     "overlay",
     "accessibility",
     "notifications",
+)
+
+private data class ProjectEditorRequest(
+    val editingProject: Project?,
+    val openAfterCreate: Boolean = true,
+    val moveConversationIdsAfterCreate: List<String> = emptyList(),
+    val onCompleted: () -> Unit = {},
+)
+
+private data class MoveToProjectRequest(
+    val conversations: List<ConversationSummaryUi>,
+    val onCompleted: () -> Unit,
 )
 
 private data class MessageMutationTarget(
@@ -1558,18 +1600,6 @@ private fun openSettingsWithFallback(
     }
 }
 
-private data class ProjectEditorRequest(
-    val editingProject: Project?,
-    val openAfterCreate: Boolean = true,
-    val moveConversationIdsAfterCreate: List<String> = emptyList(),
-    val onCompleted: () -> Unit = {},
-)
-
-private data class MoveToProjectRequest(
-    val conversations: List<ConversationSummaryUi>,
-    val onCompleted: () -> Unit,
-)
-
 private fun openAppDetailsSettings(context: android.content.Context) {
     runCatching {
         context.startActivity(
@@ -1582,7 +1612,7 @@ private fun openAppDetailsSettings(context: android.content.Context) {
         AndroidAgentLogger.warn("Open app details failed: type=${throwable.safeLogType()}")
         Toast.makeText(
             context.applicationContext,
-            context.resources.getString(R.string.permission_open_settings_failed),
+            context.getString(R.string.permission_open_settings_failed),
             Toast.LENGTH_SHORT,
         ).show()
     }

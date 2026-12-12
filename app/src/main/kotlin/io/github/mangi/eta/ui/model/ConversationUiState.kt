@@ -7,7 +7,6 @@ data class ConversationPaneUiState(
     val conversations: List<ConversationSummaryUi>,
     val selectedConversationId: String?,
     val searchQuery: String,
-    /** 上游侧栏的「项目」分区数据；本分支暂未接入数据层，固定为空即不显示该分区。 */
     val projects: List<ProjectSummaryUi> = emptyList(),
     val activeProjectId: String? = null,
 )

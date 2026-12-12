@@ -54,8 +54,8 @@ jobs:
       - name: 切换为 .x 变体
         run: |
           sed -i 's/applicationId = "io.github.mangi.eta"/applicationId = "io.github.mangi.eta.x"/' app/build.gradle.kts
-          sed -i 's/versionName = "4.3.0"/versionName = "4.3.0-x"/' app/build.gradle.kts
-          sed -i 's/versionCode = 2026120802/versionCode = 2026121202/' app/build.gradle.kts
+          sed -i 's/versionName = "4.4.0"/versionName = "4.4.0-x"/' app/build.gradle.kts
+          sed -i 's/versionCode = 2026121201/versionCode = 2026121203/' app/build.gradle.kts
           grep -nE 'applicationId|versionCode =|versionName =' app/build.gradle.kts | head -5
 
       - name: 构建 Release APK

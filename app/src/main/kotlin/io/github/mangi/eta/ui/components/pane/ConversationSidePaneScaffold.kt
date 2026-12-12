@@ -4,7 +4,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -29,9 +28,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -40,8 +39,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.sin
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -60,10 +57,9 @@ import io.github.mangi.eta.ui.components.TopLayerState
 import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
-    val PaneMaxWidth = 360.dp
-    val PaneWidthFraction = 0.68f
-    val PaneCornerRadius = 48.dp
-    val PaneShadowElevation = 12.dp
+    val PaneMaxWidth = 340.dp
+    val PaneWidthFraction = 0.84f
+    const val ChatScrimAlpha = 0.16f
     const val SettleDampingRatio = 1f
     const val SettleStiffness = 146f
     const val SettleVisibilityThresholdPx = 0.5f
@@ -84,13 +80,11 @@ fun ConversationSidePaneScaffold(
     onConversationRename: (ConversationSummaryUi) -> Unit,
     onConversationExport: (ConversationSummaryUi) -> Unit,
     onConversationDelete: (ConversationSummaryUi) -> Unit,
-    onConversationsDelete: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
+    onConversationsBatchDelete: (List<String>) -> Unit = {},
     onCreateProject: () -> Unit = {},
     onProjectNewConversation: (String) -> Unit = {},
     onProjectEdit: (String) -> Unit = {},
     onProjectDelete: (String) -> Unit = {},
-    onOpenWorkspaceFiles: () -> Unit = {},
-    onOpenTerminal: () -> Unit = {},
     onConversationMoveToProject: (ConversationSummaryUi) -> Unit = {},
     onConversationRemoveFromProject: (ConversationSummaryUi) -> Unit = {},
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
@@ -154,11 +148,6 @@ fun ConversationSidePaneScaffold(
             derivedStateOf {
                 val offset = paneDragState.offset
                 !offset.isNaN() && offset > 0.5f
-            }
-        }
-        val revealProgress by remember(paneDragState, paneWidthPx) {
-            derivedStateOf {
-                conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
             }
         }
         val panelListState = rememberLazyListState()
@@ -248,6 +237,7 @@ fun ConversationSidePaneScaffold(
                         isRevealed = isRevealed,
                         activeModelLabel = activeModelLabel,
                         hasPermissionAttention = hasPermissionAttention,
+                        hasUpdateAttention = hasUpdateAttention,
                         onSearchChange = onSearchChange,
                         onNewConversation = onNewConversation,
                         onConversationSelected = onConversationSelected,
@@ -255,13 +245,11 @@ fun ConversationSidePaneScaffold(
                         onConversationRename = onConversationRename,
                         onConversationExport = onConversationExport,
                         onConversationDelete = onConversationDelete,
-                        onConversationsDelete = onConversationsDelete,
+                        onConversationsBatchDelete = onConversationsBatchDelete,
                         onCreateProject = onCreateProject,
                         onProjectNewConversation = onProjectNewConversation,
                         onProjectEdit = onProjectEdit,
                         onProjectDelete = onProjectDelete,
-                        onOpenWorkspaceFiles = onOpenWorkspaceFiles,
-                        onOpenTerminal = onOpenTerminal,
                         onConversationMoveToProject = onConversationMoveToProject,
                         onConversationRemoveFromProject = onConversationRemoveFromProject,
                         onConversationsMoveToProject = onConversationsMoveToProject,
@@ -273,21 +261,17 @@ fun ConversationSidePaneScaffold(
                         onOpenCharacters = onOpenCharacters,
                         onOpenPermissions = onOpenPermissions,
                         modifier = Modifier
-                            .graphicsLayer {
-                                shape = RoundedCornerShape(
-                                    topEnd = ConversationPaneMetrics.PaneCornerRadius,
-                                    bottomEnd = ConversationPaneMetrics.PaneCornerRadius,
-                                )
-                                clip = true
-                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
-                                shadowElevation = ConversationPaneMetrics.PaneShadowElevation.toPx() * progress
-                            }
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()
                             .then(if (!isRevealed) Modifier.clearAndSetSemantics {} else Modifier),
                     )
                     Box(
                         modifier = Modifier.fillMaxSize()
+                            .drawWithContent {
+                                drawContent()
+                                val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
+                                drawRect(Color.Black, alpha = ConversationPaneMetrics.ChatScrimAlpha * progress)
+                            }
                             .background(MiuixTheme.colorScheme.background),
                     ) {
                         Box(
@@ -320,11 +304,11 @@ fun ConversationSidePaneScaffold(
                     Constraints.fixed(constraints.maxWidth, constraints.maxHeight),
                 )
                 layout(constraints.maxWidth, constraints.maxHeight) {
-                    // 聊天页保持原位，侧栏从左侧覆盖上来；侧栏置于上层并带圆角与投影。
+                    // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
-                    page.placeWithLayer(0, 0)
                     panel.placeWithLayer(offset - panel.width, 0)
+                    page.placeWithLayer(offset, 0)
                 }
             }
         }

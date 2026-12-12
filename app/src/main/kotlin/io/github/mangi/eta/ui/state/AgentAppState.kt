@@ -41,17 +41,20 @@ import io.github.mangi.eta.data.model.ScheduledTaskSessionMode
 import io.github.mangi.eta.config.Prefs
 import io.github.mangi.eta.core.AndroidAgentLogger
 import io.github.mangi.eta.core.safeLogType
+import io.github.mangi.eta.data.datastore.SettingsDataStore
 import io.github.mangi.eta.data.model.ModelReasoningCapabilities
-import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.model.Project
 import io.github.mangi.eta.data.model.ProjectWorkingDirKind
+import io.github.mangi.eta.data.model.ProviderSetting
 import io.github.mangi.eta.data.model.ReasoningEffort
+import io.github.mangi.eta.data.model.StartupConversationMode
 import io.github.mangi.eta.data.model.enabledModel
+import io.github.mangi.eta.data.repository.ProjectRepository
 import io.github.mangi.eta.data.repository.backup.EtaBackupRepository
 import io.github.mangi.eta.data.repository.backup.EtaBackupSummary
-import io.github.mangi.eta.data.repository.ProjectRepository
 import io.github.mangi.eta.data.repository.ProviderRepository
 import io.github.mangi.eta.data.repository.RuntimeConfigRepository
+import io.github.mangi.eta.data.repository.TokenUsageRepository
 import io.github.mangi.eta.ui.IncomingShareRequest
 import io.github.mangi.eta.ui.model.AgentChatHomeUiState
 import io.github.mangi.eta.ui.model.AgentChatMessageUi
@@ -94,11 +97,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal data class BatchConversationDeleteResult(
+    val deletedCount: Int,
+    val skippedActiveCount: Int,
+)
+
 internal class AgentAppState(
     context: Context,
     private val scope: CoroutineScope,
     initialConversations: AgentConversationStore.Snapshot = AgentConversationStore.load(context),
     private val titleGenerator: ConversationTitleGenerator = ConversationTitleGenerator(),
+    initialStartupMode: StartupConversationMode = SettingsDataStore.startupConversationModeOrDefault(),
 ) {
     private val appContext = context.applicationContext
     private val runMessageProjector = AgentRunMessageProjector()
@@ -122,7 +131,7 @@ internal class AgentAppState(
         scope = scope,
         currentHomeState = { homeState },
         selectedConversationId = { selectedConversationId },
-        createConversation = ::createConversation,
+        createConversation = { createConversation() },
         updateCurrentConversation = { next, updateTimestamp ->
             updateCurrentConversation(next, updateTimestamp = updateTimestamp)
         },
@@ -159,7 +168,9 @@ internal class AgentAppState(
         private set
     val isLoadingEarlierMessages: Boolean get() = historyLoadState == ConversationHistoryLoadState.Loading
 
-    private var selectedConversationId: String? = initialConversations.selectedConversationId
+    private var selectedConversationId: String? =
+        if (initialStartupMode == StartupConversationMode.NEW_CONVERSATION) null
+        else initialConversations.selectedConversationId
     private var conversationsById: Map<String, AgentChatHomeUiState> = initialConversations.conversationsById
     private var conversationTitles: Map<String, String> = initialConversations.titles
     private var conversationUpdatedAt: Map<String, Long> = initialConversations.updatedAt
@@ -1206,6 +1217,7 @@ internal class AgentAppState(
                     conversationId, restored, conversationTitles[conversationId].orEmpty(),
                     conversationUpdatedAt[conversationId] ?: 0L,
                     conversationId in conversationPinnedIds,
+                    conversationProjectIds[conversationId],
                 )
                 val latest = conversationsById[conversationId] ?: return@withLock false
                 updateConversation(conversationId, restored.copy(
@@ -1290,6 +1302,7 @@ internal class AgentAppState(
                     conversationPersistence.adoptConversation(
                         conversationId, window, title, updatedAt,
                         conversationId in conversationPinnedIds,
+                        conversationProjectIds[conversationId],
                     )
                     val latest = conversationsById[conversationId] ?: return@withLock
                     if (historyPageVersion != pageVersion || !latest.canReplaceMessageWindowOf(state)) return@withLock
@@ -1608,16 +1621,71 @@ internal class AgentAppState(
         deleteSettledConversation(conversationId)
     }
 
-    /**
-     * 多选删除：逐条复用单条删除的完整路径（正在运行的会话先停止，等终态落盘后再删），
-     * 不做部分失败回滚——单条删除本身就是幂等的。
-     */
-    fun deleteConversations(conversationIds: Collection<String>) {
-        val targets = conversationIds
-            .filter { it.isNotBlank() }
-            .distinct()
-            .filter { conversationsById.containsKey(it) || pendingConversationDeletes.contains(it) }
-        targets.forEach(::deleteConversation)
+    fun deleteConversations(conversationIds: Collection<String>): BatchConversationDeleteResult {
+        val uniqueIds = conversationIds.toSet()
+        if (uniqueIds.isEmpty()) return BatchConversationDeleteResult(deletedCount = 0, skippedActiveCount = 0)
+        val deletableIds = mutableListOf<String>()
+        var skippedActive = 0
+        for (id in uniqueIds) {
+            if (id !in conversationsById) continue
+            val isActive = runStore.activeRunId(id) != null ||
+                conversationsById[id]?.isStreaming == true ||
+                branchingConversationId == id ||
+                (selectedConversationId == id && homeState.isStreaming)
+            if (isActive) {
+                skippedActive++
+            } else {
+                deletableIds += id
+            }
+        }
+        if (deletableIds.isEmpty()) {
+            return BatchConversationDeleteResult(deletedCount = 0, skippedActiveCount = skippedActive)
+        }
+        val deleteSet = deletableIds.toSet()
+        for (id in deleteSet) {
+            pendingConversationDeletes.remove(id)
+            titleGenerationJobs.remove(id)?.cancel()
+            pendingAutoTitleFallbacks.remove(id)
+            autoTitleAttemptedIds.remove(id)
+            autoGeneratedTitleIds.remove(id)
+            manuallyRenamedConversationIds.remove(id)
+            BrowserSessionRegistry.requestRemove(id)
+            io.github.mangi.eta.agent.subagent.SubagentSessionStore.clearConversation(id)
+        }
+        val wasSelectedDeleted = selectedConversationId in deleteSet
+        conversationsById = conversationsById - deleteSet
+        conversationTitles = conversationTitles - deleteSet
+        conversationUpdatedAt = conversationUpdatedAt - deleteSet
+        conversationPinnedIds = conversationPinnedIds - deleteSet
+        conversationProjectIds = conversationProjectIds - deleteSet
+        if (wasSelectedDeleted) {
+            conversationSelectionVersion += 1
+            cancelHistoryPageLoad()
+            conversationSelectionJob?.cancel()
+            isLoadingConversation = false
+            conversationLoadFailed = false
+            attachmentController.invalidatePendingOwner()
+            val nextId = conversationsById.entries
+                .sortedWith(
+                    compareByDescending<Map.Entry<String, AgentChatHomeUiState>> { it.key in conversationPinnedIds }
+                        .thenByDescending { conversationUpdatedAt[it.key] ?: 0L },
+                )
+                .firstOrNull()
+                ?.key
+            if (nextId != null) {
+                selectedConversationId = nextId
+                homeState = conversationsById.getValue(nextId)
+            } else {
+                currentDraftReasoningCustomized = false
+                selectedConversationId = null
+                homeState = emptyChatState(defaultReasoningEffort())
+            }
+            if (nextId != null) selectConversation(nextId) else refreshConversationModel()
+        }
+        conversationPaneState = conversationPaneState.copy(selectedConversationId = selectedConversationId)
+        refreshConversationSummaries()
+        persistConversations()
+        return BatchConversationDeleteResult(deletedCount = deletableIds.size, skippedActiveCount = skippedActive)
     }
 
     private fun deleteSettledConversation(conversationId: String) {
@@ -2708,6 +2776,39 @@ internal class AgentAppState(
         conversationIdForRun(runId)?.let { id -> conversationsById[id]?.let {
             updateConversation(id, RoleplayConversationReducer.linkRun(it, runId))
         } }
+        conversationsById[completedConversationId]?.let { completedConversation ->
+            val resolved = providers.enabledModel(completedConversation.modelId)
+                ?: providers.enabledModel(modelPickerState.selectedModel?.id)
+            val fallbackProvider = resolved?.provider ?: providers.firstOrNull { p ->
+                p.models.any { it.id == completedConversation.modelId || it.modelId == completedConversation.modelId }
+            }
+            val fallbackModel = resolved?.model ?: fallbackProvider?.models?.firstOrNull {
+                it.id == completedConversation.modelId || it.modelId == completedConversation.modelId
+            }
+            val providerId = fallbackProvider?.id.orEmpty()
+            val providerName = fallbackProvider?.name.orEmpty()
+            val modelId = fallbackModel?.modelId?.ifBlank { fallbackModel.id }
+                ?: completedConversation.modelId.orEmpty()
+            val modelName = fallbackModel?.displayName?.ifBlank { fallbackModel.modelId } ?: modelId
+            val snapshotMessages = completedConversation.messages
+            val conversationTitle = conversationTitles[completedConversationId].orEmpty()
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    TokenUsageRepository.recordMessages(
+                        context = appContext,
+                        conversationId = completedConversationId,
+                        conversationTitle = conversationTitle,
+                        providerId = providerId,
+                        providerName = providerName,
+                        modelId = modelId,
+                        modelName = modelName,
+                        messages = snapshotMessages,
+                    )
+                }.onFailure { throwable ->
+                    if (throwable is kotlinx.coroutines.CancellationException) throw throwable
+                }
+            }
+        }
         runMessageProjector.clearRun(runId)
         refreshConversationSummaries()
         persistRunResult(runId, completedConversationId, result, acknowledgeRuntimeResult,
@@ -2999,8 +3100,10 @@ internal class AgentAppState(
             scope.async(Dispatchers.IO) {
                 try {
                     previous?.join()
-                    persistence.save(appContext,
-                        AgentConversationStore.Snapshot(selected, conversations, titles, timestamps, pinned, projectIds))
+                    persistence.save(
+                        appContext,
+                        AgentConversationStore.Snapshot(selected, conversations, titles, timestamps, pinned, projectIds),
+                    )
                     onSaved?.invoke()
                     scope.launch(Dispatchers.Main.immediate) { releaseInactiveConversations(conversations) }
                     true

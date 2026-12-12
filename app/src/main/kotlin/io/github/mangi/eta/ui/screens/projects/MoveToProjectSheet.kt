@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,11 +39,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Add
-import top.yukonga.miuix.kmp.icon.glass.Close
-import top.yukonga.miuix.kmp.icon.glass.FolderOutline
-import top.yukonga.miuix.kmp.icon.glass.Ok
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -74,7 +74,7 @@ internal fun MoveToProjectSheet(
             MoveSheetActionRow(
                 icon = {
                     Icon(
-                        imageVector = MiuixIcons.Glass.Add,
+                        imageVector = Icons.Rounded.CreateNewFolder,
                         contentDescription = null,
                         modifier = Modifier.size(21.dp),
                         tint = colors.primary,
@@ -89,7 +89,7 @@ internal fun MoveToProjectSheet(
                 MoveSheetActionRow(
                     icon = {
                         Icon(
-                            imageVector = MiuixIcons.Glass.Close,
+                            imageVector = Icons.Rounded.RemoveCircleOutline,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                             tint = colors.onSurfaceVariantSummary,
@@ -111,7 +111,7 @@ internal fun MoveToProjectSheet(
                     MoveSheetActionRow(
                         icon = {
                             Icon(
-                                imageVector = MiuixIcons.Glass.FolderOutline,
+                                imageVector = Icons.Rounded.Folder,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp),
                                 tint = if (isCurrent) colors.primary else colors.onSurface.copy(alpha = 0.82f),
@@ -129,7 +129,7 @@ internal fun MoveToProjectSheet(
                         trailing = if (isCurrent) {
                             {
                                 Icon(
-                                    imageVector = MiuixIcons.Glass.Ok,
+                                    imageVector = Icons.Rounded.Check,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = colors.primary,

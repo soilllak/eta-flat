@@ -14,7 +14,6 @@ import androidx.room.migration.Migration
         ConversationContextCheckpointEntity::class,
         ConversationMessageEntity::class,
         ConversationStateEntity::class,
-        ProjectEntity::class,
         ProviderEntity::class,
         ProviderModelEntity::class,
         RuntimeResultEntity::class,
@@ -28,19 +27,22 @@ import androidx.room.migration.Migration
         UserPersonaEntity::class,
         ScheduledTaskEntity::class,
         ScheduledTaskRunEntity::class,
+        TokenUsageEntity::class,
+        ProjectEntity::class,
     ],
-    version = 33,
+    version = 34,
     exportSchema = false,
 )
 internal abstract class EtaDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDao
-    abstract fun projectDao(): ProjectDao
     abstract fun providerDao(): ProviderDao
     abstract fun runtimeRunDao(): RuntimeRunDao
     abstract fun skillDao(): SkillDao
     abstract fun mcpServerDao(): McpServerDao
     abstract fun characterDao(): CharacterDao
     abstract fun scheduledTaskDao(): ScheduledTaskDao
+    abstract fun tokenUsageDao(): TokenUsageDao
+    abstract fun projectDao(): ProjectDao
 
     companion object {
         @Volatile
@@ -81,6 +83,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                         MIGRATION_30_31,
                         MIGRATION_31_32,
                         MIGRATION_32_33,
+                        MIGRATION_33_34,
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) { createTextChunkCleanup(db) }
@@ -232,8 +235,73 @@ internal abstract class EtaDatabase : RoomDatabase() {
             )
         }
 
-        internal val MIGRATION_31_32 = Migration(31, 32) { database ->            database.execSQL(
+        internal val MIGRATION_31_32 = Migration(31, 32) { database ->
+            database.execSQL(
                 "ALTER TABLE conversation_messages ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+
+        internal val MIGRATION_32_33 = Migration(32, 33) { database ->
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS token_usage_ledger (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "entry_key TEXT NOT NULL, " +
+                    "conversation_id TEXT NOT NULL, " +
+                    "conversation_title TEXT NOT NULL, " +
+                    "message_id TEXT NOT NULL, " +
+                    "provider_id TEXT NOT NULL, " +
+                    "provider_name TEXT NOT NULL, " +
+                    "model_id TEXT NOT NULL, " +
+                    "model_name TEXT NOT NULL, " +
+                    "request_kind TEXT NOT NULL, " +
+                    "input_tokens INTEGER NOT NULL, " +
+                    "output_tokens INTEGER NOT NULL, " +
+                    "reasoning_tokens INTEGER NOT NULL, " +
+                    "cached_tokens INTEGER NOT NULL, " +
+                    "cache_write_tokens INTEGER NOT NULL, " +
+                    "context_tokens INTEGER NOT NULL, " +
+                    "step_count INTEGER NOT NULL, " +
+                    "llm_ms INTEGER NOT NULL, " +
+                    "tool_ms INTEGER NOT NULL, " +
+                    "ttft_ms INTEGER NOT NULL, " +
+                    "ttft_steps INTEGER NOT NULL, " +
+                    "decode_ms INTEGER NOT NULL, " +
+                    "decode_tokens INTEGER NOT NULL, " +
+                    "timestamp_ms INTEGER NOT NULL, " +
+                    "day_key TEXT NOT NULL)"
+            )
+            database.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS index_token_usage_ledger_entry_key " +
+                    "ON token_usage_ledger (entry_key)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_token_usage_ledger_timestamp_ms " +
+                    "ON token_usage_ledger (timestamp_ms)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_token_usage_ledger_day_key " +
+                    "ON token_usage_ledger (day_key)"
+            )
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_token_usage_ledger_conversation_id " +
+                    "ON token_usage_ledger (conversation_id)"
+            )
+        }
+
+        internal val MIGRATION_33_34 = Migration(33, 34) { database ->
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS projects (" +
+                    "id TEXT NOT NULL PRIMARY KEY, " +
+                    "name TEXT NOT NULL, " +
+                    "instructions TEXT NOT NULL, " +
+                    "working_dir_kind TEXT NOT NULL DEFAULT 'none', " +
+                    "working_dir_path TEXT, " +
+                    "created_at INTEGER NOT NULL, " +
+                    "updated_at INTEGER NOT NULL)"
+            )
+            database.execSQL("ALTER TABLE conversations ADD COLUMN project_id TEXT")
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_conversations_project_id ON conversations (project_id)"
             )
         }
 
@@ -418,32 +486,6 @@ internal abstract class EtaDatabase : RoomDatabase() {
                 "CREATE UNIQUE INDEX IF NOT EXISTS " +
                     "index_runtime_inflight_events_run_id_sort_index " +
                     "ON runtime_inflight_events(run_id, sort_index)"
-            )
-        }
-
-        /**
-         * 33：引入「项目」。
-         *
-         * 新增 projects 表、给 conversations 补 project_id 外键列与索引；
-         * 表结构必须与 Room 生成的 schema 逐字段一致（含默认值与非空约束），
-         * 否则启动时校验会抛 Migration didn't properly handle。
-         */
-        internal val MIGRATION_32_33 = Migration(32, 33) { database ->
-            database.execSQL(
-                "CREATE TABLE IF NOT EXISTS projects (" +
-                    "id TEXT NOT NULL, " +
-                    "name TEXT NOT NULL, " +
-                    "instructions TEXT NOT NULL, " +
-                    "working_dir_kind TEXT NOT NULL DEFAULT 'none', " +
-                    "working_dir_path TEXT, " +
-                    "created_at INTEGER NOT NULL, " +
-                    "updated_at INTEGER NOT NULL, " +
-                    "PRIMARY KEY(id))"
-            )
-            database.execSQL("ALTER TABLE conversations ADD COLUMN project_id TEXT")
-            database.execSQL(
-                "CREATE INDEX IF NOT EXISTS index_conversations_project_id " +
-                    "ON conversations(project_id)"
             )
         }
     }

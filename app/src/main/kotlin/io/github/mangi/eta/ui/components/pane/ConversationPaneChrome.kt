@@ -412,6 +412,7 @@ internal fun ConversationPaneBottomDock(
     query: String,
     isRevealed: Boolean,
     hasPermissionAttention: Boolean,
+    hasUpdateAttention: Boolean = false,
     containerColor: Color,
     backdrop: LayerBackdrop?,
     onSearchChange: (String) -> Unit,
@@ -629,6 +630,7 @@ internal fun ConversationPaneBottomDock(
                     PaneDockActionButtons(
                         enabled = !searchExpanded && !selectionMode,
                         hasPermissionAttention = hasPermissionAttention,
+                        hasUpdateAttention = hasUpdateAttention,
                         permissionsDesc = permissionsDesc,
                         settingsDesc = settingsDesc,
                         backdrop = activeBackdrop,
@@ -877,6 +879,7 @@ private fun CoordinatedDockSearchLayout(
 private fun PaneDockActionButtons(
     enabled: Boolean,
     hasPermissionAttention: Boolean,
+    hasUpdateAttention: Boolean = false,
     permissionsDesc: String,
     settingsDesc: String,
     backdrop: Backdrop?,
@@ -896,7 +899,7 @@ private fun PaneDockActionButtons(
         PaneDockCircleButton(
             icon = MiuixIcons.Glass.SettingsFill,
             contentDescription = settingsDesc,
-            showBadge = false,
+            showBadge = hasUpdateAttention,
             enabled = enabled,
             backdrop = backdrop,
             onClick = onOpenSettings,

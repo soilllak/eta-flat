@@ -101,6 +101,8 @@ internal class ConversationSummaryProjector(
                     projectName = projectIds[id]?.let(projectNames::get),
                     characterName = state.roleplay?.characterName ?: state.conversationCharacterName,
                     characterAvatarPath = state.roleplay?.avatarPath ?: state.conversationCharacterAvatarPath,
+                    projectId = projectIds[id],
+                    projectName = projectIds[id]?.let(projectNames::get),
                     isActiveRun = state.isStreaming,
                     runStatus = when (guiStatus(id)) {
                         GuiControlStatus.Waiting -> appContext.getString(R.string.run_waiting_for_gui)
