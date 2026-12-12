@@ -72,7 +72,7 @@ private object ConversationPaneMetrics {
      * 这是绕竖直 Y 轴的 3D 旋转（rotationY）：轴固定不动，页面整体向屏幕内侧转，
      * 左侧随之远离观察者、被透视压小。取负值即为“向内”。
      */
-    const val ChatTiltDegrees = -24f
+    const val ChatTiltDegrees = -34f
     /** 透视相机距离（dp）。越小透视越强，左侧压缩越明显。 */
     const val ChatCameraDistanceDp = 180
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
@@ -342,10 +342,10 @@ fun ConversationSidePaneScaffold(
                     // 物理左侧是会话区；不随 RTL 改变两个槽位的关系。
                     val motion = conversationPaneMotion(paneDragState.offset, paneWidthPx)
                     val offset = motion.foregroundOffset.fastRoundToInt()
-                    // 先放侧栏、后放聊天页：聊天页在上层，倾斜后的左缘会压过侧栏右缘，
-                    // 形成参考图里那条斜着盖过来的聊天页边缘；侧栏左侧内容仍在原位不受影响。
-                    panel.placeWithLayer(offset - panel.width, 0)
+                    // 先放聊天页、后放侧栏：侧栏压在上层，向内倒下的聊天页被它盖住左侧一部分，
+                    // 只露出右边一条斜着退进去的窄带。
                     page.placeWithLayer(offset, 0)
+                    panel.placeWithLayer(offset - panel.width, 0)
                 }
             }
         }
