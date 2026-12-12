@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -91,25 +92,6 @@ import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.glassPress
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Add
-import top.yukonga.miuix.kmp.icon.symbol.AddFolder
-import top.yukonga.miuix.kmp.icon.symbol.Bookmark
-import top.yukonga.miuix.kmp.icon.symbol.Computer
-import top.yukonga.miuix.kmp.icon.symbol.Delete
-import top.yukonga.miuix.kmp.icon.symbol.Download
-import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.ExpandList
-import top.yukonga.miuix.kmp.icon.symbol.Folder
-import top.yukonga.miuix.kmp.icon.symbol.More
-import top.yukonga.miuix.kmp.icon.symbol.MoveFile
-import top.yukonga.miuix.kmp.icon.symbol.MultiSelect
-import top.yukonga.miuix.kmp.icon.symbol.Processor
-import top.yukonga.miuix.kmp.icon.symbol.Remove2
-import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.Waiting
-import top.yukonga.miuix.kmp.symbol.VariableSymbol
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import io.github.mangi.eta.ui.components.rememberSymbolVector
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -444,7 +426,7 @@ internal fun ConversationPanePanel(
                                                         contentAlignment = Alignment.Center,
                                                     ) {
                                                         Icon(
-                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.AddFolder),
+                                                            imageVector = MiuixIcons.Glass.AddFolder,
                                                             contentDescription = createLabel,
                                                             modifier = Modifier.size(18.dp),
                                                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.85f),
@@ -695,7 +677,7 @@ internal fun ConversationPanePanel(
 }
 
 private data class PaneShortcutEntry(
-    val icon: VariableSymbol,
+    val icon: ImageVector,
     val title: String,
     val onClick: () -> Unit,
 )
@@ -710,12 +692,12 @@ private fun PaneShortcutsSection(
     val colors = MiuixTheme.colorScheme
     val entries = listOf(
         PaneShortcutEntry(
-            icon = MiuixIcons.Symbol.Processor,
+            icon = MiuixIcons.Glass.Processor,
             title = stringResource(R.string.conversation_dock_models),
             onClick = onOpenModelProviders,
         ),
         PaneShortcutEntry(
-            icon = MiuixIcons.Symbol.Waiting,
+            icon = MiuixIcons.Glass.Waiting,
             title = stringResource(R.string.route_scheduled_tasks),
             onClick = onOpenScheduledTasks,
         ),
@@ -752,7 +734,7 @@ private fun PaneShortcutsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(entry.icon),
+                    imageVector = entry.icon,
                     contentDescription = null,
                     modifier = Modifier.size(ConversationPanelMetrics.ShortcutIconSize),
                     tint = colors.onSurface.copy(alpha = 0.88f),
@@ -845,7 +827,7 @@ private fun PaneSectionHeader(
             if (collapsible) {
                 Spacer(Modifier.width(4.dp))
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ExpandList),
+                    imageVector = MiuixIcons.Glass.ExpandList,
                     contentDescription = null,
                     modifier = Modifier
                         .size(13.dp)
@@ -892,7 +874,7 @@ private fun PaneCreateProjectRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.AddFolder),
+                imageVector = MiuixIcons.Glass.AddFolder,
                 contentDescription = null,
                 modifier = Modifier.size(ConversationPanelMetrics.ShortcutIconSize),
                 tint = colors.onSurface.copy(alpha = 0.82f),
@@ -983,7 +965,7 @@ private fun PaneProjectRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Folder),
+                imageVector = MiuixIcons.Glass.Folder,
                 contentDescription = null,
                 modifier = Modifier.size(ConversationPanelMetrics.ShortcutIconSize),
                 tint = folderTint,
@@ -1013,7 +995,7 @@ private fun PaneProjectRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                        imageVector = MiuixIcons.Glass.More,
                         contentDescription = moreLabel,
                         modifier = Modifier
                             .size(18.dp)
@@ -1036,7 +1018,7 @@ private fun PaneProjectRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Add),
+                    imageVector = MiuixIcons.Glass.Add,
                     contentDescription = newChatLabel,
                     modifier = Modifier.size(18.dp),
                     tint = actionTint,
@@ -1048,7 +1030,7 @@ private fun PaneProjectRow(
         val menuContent: @Composable ColumnScope.() -> Unit = {
             GlassPopupItem(
                 text = stringResource(R.string.project_edit),
-                icon = rememberSymbolVector(MiuixIcons.Symbol.Edit),
+                icon = MiuixIcons.Glass.Edit,
                 onClick = {
                     showMenu = false
                     onEdit()
@@ -1057,7 +1039,7 @@ private fun PaneProjectRow(
             if (!project.workingDirLabel.isNullOrBlank()) {
                 GlassPopupItem(
                     text = stringResource(R.string.project_hub_open_files),
-                    icon = rememberSymbolVector(MiuixIcons.Symbol.Folder),
+                    icon = MiuixIcons.Glass.Folder,
                     onClick = {
                         showMenu = false
                         onOpenFiles()
@@ -1065,7 +1047,7 @@ private fun PaneProjectRow(
                 )
                 GlassPopupItem(
                     text = stringResource(R.string.project_hub_open_terminal),
-                    icon = rememberSymbolVector(MiuixIcons.Symbol.Computer),
+                    icon = MiuixIcons.Glass.Computer,
                     onClick = {
                         showMenu = false
                         onOpenTerminal()
@@ -1081,7 +1063,7 @@ private fun PaneProjectRow(
             )
             GlassPopupItem(
                 text = stringResource(R.string.project_delete),
-                icon = rememberSymbolVector(MiuixIcons.Symbol.Delete),
+                icon = MiuixIcons.Glass.Delete,
                 contentColor = colors.error,
                 onClick = {
                     showMenu = false
@@ -1098,7 +1080,7 @@ private fun PaneProjectRow(
                     backdrop = overlayBackdrop,
                     anchorContent = {
                         Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                            imageVector = MiuixIcons.Glass.More,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                             tint = actionTint,
@@ -1393,7 +1375,7 @@ private fun ConversationHistoryRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                        imageVector = MiuixIcons.Glass.More,
                         contentDescription = moreLabel,
                         modifier = Modifier
                             .size(20.dp)
@@ -1421,7 +1403,7 @@ private fun ConversationHistoryRow(
         val menuContent: @Composable ColumnScope.() -> Unit = {
             GlassPopupItem(
                 text = pinText,
-                icon = rememberSymbolVector(MiuixIcons.Symbol.Bookmark),
+                icon = MiuixIcons.Glass.Bookmark,
                 onClick = {
                     showActionMenu = false
                     onTogglePin()
@@ -1429,7 +1411,7 @@ private fun ConversationHistoryRow(
             )
             GlassPopupItem(
                 text = renameText,
-                icon = rememberSymbolVector(MiuixIcons.Symbol.Edit),
+                icon = MiuixIcons.Glass.Edit,
                 onClick = {
                     showActionMenu = false
                     onRename()
@@ -1437,7 +1419,7 @@ private fun ConversationHistoryRow(
             )
             GlassPopupItem(
                 text = moveText,
-                icon = rememberSymbolVector(MiuixIcons.Symbol.MoveFile),
+                icon = MiuixIcons.Glass.MoveFile,
                 onClick = {
                     showActionMenu = false
                     onMoveToProject()
@@ -1446,7 +1428,7 @@ private fun ConversationHistoryRow(
             if (conversation.projectId != null) {
                 GlassPopupItem(
                     text = removeFromProjectText,
-                    icon = rememberSymbolVector(MiuixIcons.Symbol.Remove2),
+                    icon = MiuixIcons.Glass.Remove2,
                     onClick = {
                         showActionMenu = false
                         onRemoveFromProject()
@@ -1455,7 +1437,7 @@ private fun ConversationHistoryRow(
             }
             GlassPopupItem(
                 text = exportText,
-                icon = rememberSymbolVector(MiuixIcons.Symbol.Download),
+                icon = MiuixIcons.Glass.Download,
                 onClick = {
                     showActionMenu = false
                     onExport()
@@ -1463,7 +1445,7 @@ private fun ConversationHistoryRow(
             )
             GlassPopupItem(
                 text = multiSelectText,
-                icon = rememberSymbolVector(MiuixIcons.Symbol.MultiSelect),
+                icon = MiuixIcons.Glass.MultiSelect,
                 onClick = {
                     showActionMenu = false
                     onEnterSelectionMode()
@@ -1478,7 +1460,7 @@ private fun ConversationHistoryRow(
             )
             GlassPopupItem(
                 text = deleteText,
-                icon = rememberSymbolVector(MiuixIcons.Symbol.Delete),
+                icon = MiuixIcons.Glass.Delete,
                 contentColor = MiuixTheme.colorScheme.error,
                 onClick = {
                     showActionMenu = false
@@ -1495,7 +1477,7 @@ private fun ConversationHistoryRow(
                     backdrop = overlayBackdrop,
                     anchorContent = {
                         Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                            imageVector = MiuixIcons.Glass.More,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
                             tint = summaryColor,
@@ -1538,7 +1520,7 @@ private fun EmptyConversations(isSearching: Boolean) {
         ) {
             if (isSearching) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
+                    imageVector = MiuixIcons.Glass.Search,
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
                     tint = primaryTextColor.copy(alpha = 0.72f),
