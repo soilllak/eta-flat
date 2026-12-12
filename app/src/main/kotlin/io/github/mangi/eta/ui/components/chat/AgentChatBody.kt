@@ -101,6 +101,7 @@ import io.github.mangi.eta.ui.state.AgentConversationRevisionReducer
 import io.github.mangi.eta.ui.components.chat.shell.ChatShellMode
 import io.github.mangi.eta.ui.components.chat.shell.FlatScrollToBottomButton
 import io.github.mangi.eta.ui.components.chat.shell.LocalChatShellMode
+import io.github.mangi.eta.ui.components.pane.LocalConversationPaneRevealProgress
 import io.github.mangi.eta.ui.components.chat.shell.rememberFlatChatPalette
 import io.github.mangi.eta.ui.components.chat.shell.resolveChatMessageCardBorder
 import io.github.mangi.eta.ui.components.chat.shell.resolveChatMessageCardSurface
@@ -474,11 +475,15 @@ private fun AgentChatScaffold(
 ) {
     val flatShell = LocalChatShellMode.current == ChatShellMode.FlatMinimal
     val appearance = LocalAppearanceSettings.current
+    val paneWallpaperActive = flatShell &&
+        LocalConversationPaneRevealProgress.current > 0.01f &&
+        appearance.chatBackground.type == ChatBackgroundType.NONE
     val useLiquidGlass = flatShell &&
+        !paneWallpaperActive &&
         appearance.chatChromeStyle == ChatChromeStyle.LIQUID_GLASS &&
         isRuntimeShaderSupported()
     val wallpaperBackdrop = LocalChatWallpaperBackdrop.current
-    val liquidFallbackColor = if (appearance.chatBackground.type == ChatBackgroundType.NONE) {
+    val liquidFallbackColor = if (appearance.chatBackground.type == ChatBackgroundType.NONE && !paneWallpaperActive) {
         rememberFlatChatPalette().pageBackground
     } else {
         Color.Transparent
@@ -901,13 +906,16 @@ internal fun AgentConversationMessages(
     // afterContentPadding，确保跟到底部时最后一行停在输入器上方。
     val flatShell = LocalChatShellMode.current == ChatShellMode.FlatMinimal
     val appearance = LocalAppearanceSettings.current
+    val paneWallpaperActive = flatShell && !assistantOverlay &&
+        LocalConversationPaneRevealProgress.current > 0.01f &&
+        appearance.chatBackground.type == ChatBackgroundType.NONE
     val hasCustomBg = flatShell && !assistantOverlay &&
-        appearance.chatBackground.type != ChatBackgroundType.NONE
-    val useLiquidGlass = flatShell && !assistantOverlay &&
+        (appearance.chatBackground.type != ChatBackgroundType.NONE || paneWallpaperActive)
+    val useLiquidGlass = flatShell && !assistantOverlay && !paneWallpaperActive &&
         appearance.chatChromeStyle == ChatChromeStyle.LIQUID_GLASS &&
         isRuntimeShaderSupported()
     val wallpaperBackdrop = LocalChatWallpaperBackdrop.current
-    val messagesFallbackColor = if (appearance.chatBackground.type == ChatBackgroundType.NONE) {
+    val messagesFallbackColor = if (appearance.chatBackground.type == ChatBackgroundType.NONE && !paneWallpaperActive) {
         rememberFlatChatPalette().pageBackground
     } else {
         Color.Transparent
@@ -1314,9 +1322,12 @@ private fun AgentChatBottomBar(
     val flatShell = LocalChatShellMode.current == ChatShellMode.FlatMinimal
     val flatPalette = if (flatShell) rememberFlatChatPalette() else null
     val appearance = LocalAppearanceSettings.current
+    val paneWallpaperActive = flatShell &&
+        LocalConversationPaneRevealProgress.current > 0.01f &&
+        appearance.chatBackground.type == ChatBackgroundType.NONE
     val hasCustomBg = flatShell &&
-        appearance.chatBackground.type != ChatBackgroundType.NONE
-    val useLiquidGlassBottomFade = hasCustomBg &&
+        (appearance.chatBackground.type != ChatBackgroundType.NONE || paneWallpaperActive)
+    val useLiquidGlassBottomFade = hasCustomBg && !paneWallpaperActive &&
         appearance.chatChromeStyle == ChatChromeStyle.LIQUID_GLASS
     val surface = flatPalette?.pageBackground ?: MiuixTheme.colorScheme.surface
     val bottomBarInsets = rememberFloatingBottomBarInsets(

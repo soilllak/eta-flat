@@ -144,6 +144,11 @@ fun ConversationSidePaneScaffold(
                 !offset.isNaN() && offset > 0.5f
             }
         }
+        val revealProgress by remember(paneDragState, paneWidthPx) {
+            derivedStateOf {
+                conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
+            }
+        }
         val panelListState = rememberLazyListState()
         val scope = rememberCoroutineScope()
         val focusManager = LocalFocusManager.current
@@ -221,6 +226,7 @@ fun ConversationSidePaneScaffold(
         ) {
             // 两个槽位并排测量和放置，由同一位移推移；不在聊天内容下面叠放侧栏。
             // 侧栏保留组合，避免每次起手重新创建列表和搜索框。
+            CompositionLocalProvider(LocalConversationPaneRevealProgress provides revealProgress) {
             Layout(
                 modifier = Modifier.fillMaxSize(),
                 content = {
@@ -301,6 +307,7 @@ fun ConversationSidePaneScaffold(
                     page.placeWithLayer(0, 0)
                     panel.placeWithLayer(offset - panel.width, 0)
                 }
+            }
             }
         }
         if (fallbackTopLayer != null) {

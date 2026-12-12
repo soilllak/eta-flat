@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import io.github.mangi.eta.data.model.ChatBackgroundSettings
 import io.github.mangi.eta.data.model.ChatBackgroundType
 import io.github.mangi.eta.ui.app.LocalAppearanceSettings
+import io.github.mangi.eta.ui.components.pane.LocalConversationPaneRevealProgress
 
 internal fun resolveFlatChromeFillAlpha(
     chatBg: ChatBackgroundSettings,
@@ -139,10 +140,22 @@ internal fun FlatTopBarContainer(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val bgType = LocalAppearanceSettings.current.chatBackground.type
-    val bgModifier = when (bgType) {
-        ChatBackgroundType.NONE -> Modifier.background(palette.pageBackground)
-        ChatBackgroundType.PRESET_GRADIENT -> Modifier
-        ChatBackgroundType.CUSTOM_IMAGE -> {
+    val paneWallpaperActive = bgType == ChatBackgroundType.NONE &&
+        LocalConversationPaneRevealProgress.current > 0.01f
+    val bgModifier = when {
+        paneWallpaperActive -> {
+            val topTint = if (palette.isDark) Color.Black else Color(0xFFF8F9FC)
+            Modifier.background(
+                Brush.verticalGradient(
+                    0f to topTint.copy(alpha = if (palette.isDark) 0.48f else 0.42f),
+                    0.55f to topTint.copy(alpha = if (palette.isDark) 0.20f else 0.16f),
+                    1f to Color.Transparent,
+                ),
+            )
+        }
+        bgType == ChatBackgroundType.NONE -> Modifier.background(palette.pageBackground)
+        bgType == ChatBackgroundType.PRESET_GRADIENT -> Modifier
+        bgType == ChatBackgroundType.CUSTOM_IMAGE -> {
             val topTint = if (palette.isDark) Color.Black else Color(0xFFF8F9FC)
             Modifier.background(
                 Brush.verticalGradient(
