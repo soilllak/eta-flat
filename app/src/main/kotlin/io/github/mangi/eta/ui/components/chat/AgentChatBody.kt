@@ -331,7 +331,7 @@ internal fun AgentChatBody(
                 focusInputOnSync = if (localDraftText != null) true else focusInputOnSync,
                 messageEdit = messageEdit,
                 quotedMessage = quotedMessage,
-                showEmptySuggestions = !isKeyboardVisible,
+                showEmptySuggestions = !isKeyboardVisible || isDrawerOpen,
                 keepBottomAnchored = keepBottomAnchored,
                 onBottomAnchorChanged = { keepBottomAnchored = it },
                 onSubmit = { text ->
@@ -562,6 +562,7 @@ private fun AgentChatScaffold(
             if (!hasMessages) {
                 EmptyChatState(
                     showSuggestions = showEmptySuggestions,
+                    isDrawerOpen = isDrawerOpen,
                     onSuggestionClick = onSuggestionClick,
                     modifier = Modifier
                         .fillMaxSize()
@@ -1512,6 +1513,7 @@ internal fun shouldRequestInitialBottom(
 private fun EmptyChatState(
     showSuggestions: Boolean,
     onSuggestionClick: (String) -> Unit,
+    isDrawerOpen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val character = LocalRoleplayChat.current
@@ -1543,6 +1545,7 @@ private fun EmptyChatState(
     if (flatShell && character == null) {
         FlatEmptyChatState(
             showSuggestions = showSuggestions,
+            isDrawerOpen = isDrawerOpen,
             suggestions = suggestions,
             onSuggestionClick = onSuggestionClick,
             modifier = modifier,
@@ -1698,6 +1701,7 @@ private fun FlatEmptyChatState(
     showSuggestions: Boolean,
     suggestions: List<SuggestionItem>,
     onSuggestionClick: (String) -> Unit,
+    isDrawerOpen: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberFlatChatPalette()
@@ -1708,7 +1712,8 @@ private fun FlatEmptyChatState(
     // 键盘弹出后可用高度被键盘吃掉大半，卡片继续贴底就会被抬起的输入框压住。
     // 编辑态改为居中对齐并收起建议项，卡片本体始终保留，不会被直接隐藏。
     val flatDensity = LocalDensity.current
-    val imeVisibleInEmptyState = WindowInsets.ime.getBottom(flatDensity) > 0
+    // 侧边栏打开时弹出的键盘属于侧栏搜索框，不应隐藏聊天区的欢迎卡片。
+    val imeVisibleInEmptyState = WindowInsets.ime.getBottom(flatDensity) > 0 && !isDrawerOpen
     // 柔和渐变下不包硬白盒；仅相册图片壁纸且用户开启卡片底板时，才叠一层轻雾透底保证字迹清楚。
     val emptyCardSurface = if (chatBg.type == ChatBackgroundType.CUSTOM_IMAGE && cardSurface != null) {
         cardSurface.copy(alpha = (cardSurface.alpha * 0.86f).coerceAtMost(0.78f))
