@@ -72,9 +72,9 @@ private object ConversationPaneMetrics {
      * 这是绕竖直 Y 轴的俯视旋转（rotationY），不是屏幕平面内的倾斜：
      * 从上往下看，页面右侧那条边当轴，页面向后（远离观察者）转，左侧因此被透视压小。
      */
-    const val ChatTiltDegrees = -22f
+    const val ChatTiltDegrees = 24f
     /** 透视相机距离（dp）。越小透视越强，左侧压缩越明显。 */
-    const val ChatCameraDistanceDp = 240
+    const val ChatCameraDistanceDp = 180
     /** 倾斜后聊天舞台左缘的圆角与投影，随进度线性插值。 */
     const val ChatTiltCornerDp = 20
     const val ChatTiltShadowDp = 14
