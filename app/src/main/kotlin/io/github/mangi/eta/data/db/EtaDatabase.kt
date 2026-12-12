@@ -14,6 +14,7 @@ import androidx.room.migration.Migration
         ConversationContextCheckpointEntity::class,
         ConversationMessageEntity::class,
         ConversationStateEntity::class,
+        ProjectEntity::class,
         ProviderEntity::class,
         ProviderModelEntity::class,
         RuntimeResultEntity::class,
@@ -28,11 +29,12 @@ import androidx.room.migration.Migration
         ScheduledTaskEntity::class,
         ScheduledTaskRunEntity::class,
     ],
-    version = 32,
+    version = 33,
     exportSchema = false,
 )
 internal abstract class EtaDatabase : RoomDatabase() {
     abstract fun conversationDao(): ConversationDao
+    abstract fun projectDao(): ProjectDao
     abstract fun providerDao(): ProviderDao
     abstract fun runtimeRunDao(): RuntimeRunDao
     abstract fun skillDao(): SkillDao
@@ -78,6 +80,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
                         MIGRATION_29_30,
                         MIGRATION_30_31,
                         MIGRATION_31_32,
+                        MIGRATION_32_33,
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) { createTextChunkCleanup(db) }
@@ -229,8 +232,7 @@ internal abstract class EtaDatabase : RoomDatabase() {
             )
         }
 
-        internal val MIGRATION_31_32 = Migration(31, 32) { database ->
-            database.execSQL(
+        internal val MIGRATION_31_32 = Migration(31, 32) { database ->            database.execSQL(
                 "ALTER TABLE conversation_messages ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0"
             )
         }
@@ -416,6 +418,32 @@ internal abstract class EtaDatabase : RoomDatabase() {
                 "CREATE UNIQUE INDEX IF NOT EXISTS " +
                     "index_runtime_inflight_events_run_id_sort_index " +
                     "ON runtime_inflight_events(run_id, sort_index)"
+            )
+        }
+
+        /**
+         * 33：引入「项目」。
+         *
+         * 新增 projects 表、给 conversations 补 project_id 外键列与索引；
+         * 表结构必须与 Room 生成的 schema 逐字段一致（含默认值与非空约束），
+         * 否则启动时校验会抛 Migration didn't properly handle。
+         */
+        internal val MIGRATION_32_33 = Migration(32, 33) { database ->
+            database.execSQL(
+                "CREATE TABLE IF NOT EXISTS projects (" +
+                    "id TEXT NOT NULL, " +
+                    "name TEXT NOT NULL, " +
+                    "instructions TEXT NOT NULL, " +
+                    "working_dir_kind TEXT NOT NULL DEFAULT 'none', " +
+                    "working_dir_path TEXT, " +
+                    "created_at INTEGER NOT NULL, " +
+                    "updated_at INTEGER NOT NULL, " +
+                    "PRIMARY KEY(id))"
+            )
+            database.execSQL("ALTER TABLE conversations ADD COLUMN project_id TEXT")
+            database.execSQL(
+                "CREATE INDEX IF NOT EXISTS index_conversations_project_id " +
+                    "ON conversations(project_id)"
             )
         }
     }
