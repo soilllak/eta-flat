@@ -40,6 +40,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -262,6 +264,9 @@ fun ConversationSidePaneScaffold(
                                 clip = true
                                 val progress = conversationPaneMotion(paneDragState.offset, paneWidthPx).progress
                                 shadowElevation = ConversationPaneMetrics.PaneShadowElevation.toPx() * progress
+                                transformOrigin = TransformOrigin(1f, 0.5f)
+                                rotationY = 34f * sin(progress * PI.toFloat())
+                                cameraDistance = 520.dp.toPx()
                             }
                             .focusProperties { onEnter = { if (!isRevealed) cancelFocusChange() } }
                             .focusGroup()
@@ -269,16 +274,7 @@ fun ConversationSidePaneScaffold(
                     )
                     Box(
                         modifier = Modifier.fillMaxSize()
-                            .background(MiuixTheme.colorScheme.background)
-                            .graphicsLayer {
-                                val progress = revealProgress
-                                if (progress > 0.001f) {
-                                    transformOrigin = TransformOrigin(1f, 0.5f)
-                                    rotationY = 34f * progress
-                                    rotationX = 0f
-                                    cameraDistance = 520.dp.toPx()
-                                }
-                            },
+                            .background(MiuixTheme.colorScheme.background),
                     ) {
                         Box(
                             modifier = Modifier
