@@ -337,9 +337,7 @@ internal fun ConversationPanePanel(
                             FlatPaneBottomBar(
                                 query = state.searchQuery,
                                 onSearchChange = onSearchChange,
-                                hasPermissionAttention = hasPermissionAttention,
                                 hasUpdateAttention = hasUpdateAttention,
-                                onOpenPermissions = onOpenPermissions,
                                 onOpenSettings = onOpenSettings,
                                 modifier = Modifier.background(containerColor.copy(alpha = 0.96f)),
                             )

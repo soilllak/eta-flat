@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -525,15 +524,13 @@ internal fun FlatPaneSelectionBottomBar(
 }
 
 /**
- * Grok 式底部操作栏：左侧常驻圆角搜索胶囊，右侧权限与设置两个圆形按钮。
+ * Grok 式底部操作栏：左侧常驻圆角搜索胶囊，右侧设置圆形按钮。
  */
 @Composable
 internal fun FlatPaneBottomBar(
     query: String,
     onSearchChange: (String) -> Unit,
-    hasPermissionAttention: Boolean,
     hasUpdateAttention: Boolean = false,
-    onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -555,37 +552,6 @@ internal fun FlatPaneBottomBar(
             onSearchChange = onSearchChange,
             modifier = Modifier.weight(1f),
         )
-
-        FlatCircleIconButton(
-            onClick = onOpenPermissions,
-            size = 42.dp,
-            contentDescription = stringResource(
-                if (hasPermissionAttention) {
-                    R.string.conversation_permission_attention
-                } else {
-                    R.string.route_permissions
-                },
-            ),
-            palette = palette,
-            modifier = Modifier.size(42.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Security,
-                contentDescription = null,
-                modifier = Modifier.size(19.dp),
-                tint = palette.textPrimary,
-            )
-            if (hasPermissionAttention) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp)
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(MiuixTheme.colorScheme.error, CircleShape),
-                )
-            }
-        }
 
         FlatCircleIconButton(
             onClick = onOpenSettings,

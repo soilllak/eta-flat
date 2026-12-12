@@ -58,7 +58,7 @@ import androidx.compose.runtime.getValue
 
 private object ConversationPaneMetrics {
     val PaneMaxWidth = 360.dp
-    val PaneWidthFraction = 0.75f
+    val PaneWidthFraction = 0.68f
     val PaneCornerRadius = 48.dp
     val PaneShadowElevation = 12.dp
     const val SettleDampingRatio = 1f
