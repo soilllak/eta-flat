@@ -87,7 +87,13 @@ internal abstract class EtaDatabase : RoomDatabase() {
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) { createTextChunkCleanup(db) }
-                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) { createTextChunkCleanup(db) }
+                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            createTextChunkCleanup(db)
+                            // 兼容走过本分支旧 32→33（已建 projects/project_id）的设备：
+                            // 幂等补齐上游 32→33 token 账本与 33→34 项目 schema，避免重复加列崩溃。
+                            ensureTokenUsageLedger(db)
+                            ensureProjectsSchema(db)
+                        }
                     })
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
@@ -242,6 +248,10 @@ internal abstract class EtaDatabase : RoomDatabase() {
         }
 
         internal val MIGRATION_32_33 = Migration(32, 33) { database ->
+            ensureTokenUsageLedger(database)
+        }
+
+        private fun ensureTokenUsageLedger(database: androidx.sqlite.db.SupportSQLiteDatabase) {
             database.execSQL(
                 "CREATE TABLE IF NOT EXISTS token_usage_ledger (" +
                     "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
@@ -289,6 +299,10 @@ internal abstract class EtaDatabase : RoomDatabase() {
         }
 
         internal val MIGRATION_33_34 = Migration(33, 34) { database ->
+            ensureProjectsSchema(database)
+        }
+
+        private fun ensureProjectsSchema(database: androidx.sqlite.db.SupportSQLiteDatabase) {
             database.execSQL(
                 "CREATE TABLE IF NOT EXISTS projects (" +
                     "id TEXT NOT NULL PRIMARY KEY, " +
@@ -299,10 +313,34 @@ internal abstract class EtaDatabase : RoomDatabase() {
                     "created_at INTEGER NOT NULL, " +
                     "updated_at INTEGER NOT NULL)"
             )
-            database.execSQL("ALTER TABLE conversations ADD COLUMN project_id TEXT")
+            addColumnIfMissing(database, "conversations", "project_id", "TEXT")
             database.execSQL(
                 "CREATE INDEX IF NOT EXISTS index_conversations_project_id ON conversations (project_id)"
             )
+        }
+
+        private fun addColumnIfMissing(
+            database: androidx.sqlite.db.SupportSQLiteDatabase,
+            table: String,
+            column: String,
+            declaration: String,
+        ) {
+            if (hasColumn(database, table, column)) return
+            database.execSQL("ALTER TABLE $table ADD COLUMN $column $declaration")
+        }
+
+        private fun hasColumn(
+            database: androidx.sqlite.db.SupportSQLiteDatabase,
+            table: String,
+            column: String,
+        ): Boolean {
+            database.query("PRAGMA table_info($table)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameIndex) == column) return true
+                }
+            }
+            return false
         }
 
         private fun createTextChunkCleanup(database: androidx.sqlite.db.SupportSQLiteDatabase) {
