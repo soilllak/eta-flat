@@ -1,6 +1,7 @@
 package io.github.mangi.eta.ui.components.chat
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -1719,7 +1720,7 @@ private fun FlatEmptyChatState(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp, vertical = 14.dp),
-        verticalArrangement = if (imeVisibleInEmptyState) Arrangement.Center else Arrangement.Bottom,
+        verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
         val innerModifier = if (emptyCardSurface != null) {
@@ -1735,6 +1736,15 @@ private fun FlatEmptyChatState(
                 .padding(bottom = 8.dp)
         }
 
+        AnimatedVisibility(
+            visible = !imeVisibleInEmptyState,
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.94f) +
+                slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 10 },
+            exit = fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                scaleOut(tween(200, easing = FastOutSlowInEasing), targetScale = 0.94f) +
+                slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { -it / 10 },
+        ) {
         Column(modifier = innerModifier) {
             Text(
                 text = stringResource(R.string.ui_how_can_i_help_you_e75391),
@@ -1794,6 +1804,7 @@ private fun FlatEmptyChatState(
                     }
                 }
             }
+        }
         }
     }
 }
